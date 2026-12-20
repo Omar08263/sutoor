@@ -47,11 +47,11 @@ fun SettingsScreen(onClose: () -> Unit) {
                 GlassField(gEmail, { gEmail = it.trim() }, "owner@gmail.com")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                     SmallButton(t("حفظ حساب Google ✓", "Link Google ✓"), prominent = true, enabled = gEmail.contains('@')) {
-                        s.setAdminGoogleEmail(gEmail)
+                        s.saveGoogleEmail(gEmail)
                         status = "Google ✓ $gEmail"
                     }
                     if (s.adminGoogleEmail.isNotEmpty()) SmallButton(t("فصل", "Unlink")) {
-                        s.setAdminGoogleEmail(""); gEmail = ""
+                        s.saveGoogleEmail(""); gEmail = ""
                     }
                 }
                 if (s.adminGoogleEmail.isNotEmpty()) KeyValue(t("الحساب المتصل", "Connected account"), s.adminGoogleEmail)

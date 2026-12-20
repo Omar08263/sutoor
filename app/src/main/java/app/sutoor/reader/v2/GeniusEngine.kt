@@ -42,9 +42,9 @@ object RsvpEngine {
 
     fun pivotIndex(word: String): Int = when (word.length) {
         0, 1 -> 0
-        2..5 -> 1
-        6..9 -> 2
-        10..13 -> 3
+        in 2..5 -> 1
+        in 6..9 -> 2
+        in 10..13 -> 3
         else -> 4
     }.coerceAtMost((word.length - 1).coerceAtLeast(0))
 
