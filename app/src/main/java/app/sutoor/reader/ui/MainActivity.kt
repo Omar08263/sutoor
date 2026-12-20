@@ -2,6 +2,7 @@ package app.sutoor.reader.ui
 
 import app.sutoor.reader.integration.DeepLinks
 import app.sutoor.reader.modes.ModeController
+import app.sutoor.reader.CrashGuard
 import app.sutoor.reader.StartupRules
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
@@ -125,12 +126,12 @@ class MainActivity : AppCompatActivity() {
                 RemoteOverlay() // [track-f] backend broadcasts, version rules, maintenance, feedback sheet
             }
         }
-        runCatching { TrackAGate.onCreate(this) }.onFailure { app.sutoor.reader.CrashGuard.record(this, "track_a_gate", it) } // [track-a]
-        runCatching { handleIntent(intent) }.onFailure { app.sutoor.reader.CrashGuard.record(this, "handle_intent", it) }
+        runCatching { TrackAGate.onCreate(this) }.onFailure { CrashGuard.record(this, "track_a_gate", it) } // [track-a]
+        runCatching { handleIntent(intent) }.onFailure { CrashGuard.record(this, "handle_intent", it) }
         if (savedInstanceState == null && app.prefs.onboarded && app.prefs.app.value.readOnStart && intent?.action == Intent.ACTION_MAIN) {
             runCatching {
                 app.repo.book(app.prefs.lastBookId)?.takeIf { !it.inTrash && !it.missing }?.let { openBook(it) }
-            }.onFailure { app.sutoor.reader.CrashGuard.record(this, "read_on_start", it) }
+            }.onFailure { CrashGuard.record(this, "read_on_start", it) }
         }
     }
 
