@@ -47,6 +47,16 @@ fun DashboardScreen(onOpenTab: (Int) -> Unit) {
 @Composable
 private fun DashboardBody(d: JSONObject, onOpenTab: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GlassCard(Modifier.fillMaxWidth(), tint = Glass.colors.accent.copy(alpha = 0.14f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Emoji3D(E3.Sparkles, 28.dp); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t("متزامن مع سطور v1.1.1 (النسخة المجانية)", "Synced with Sutoor v1.1.1 (Free Edition)"), style = Glass.type.headline)
+                    Text(t("الورق والحبر · التأثيرات الزجاجية · بلاغات AI · صلاحيات الفريق V2-1", "Paper & Ink · Glass effects · AI reports · V2-1 RBAC"), style = Glass.type.caption, color = Glass.colors.textSecondary)
+                }
+                Pill("v1.1.1", Glass.colors.accent)
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile(t("نشطون اليوم", "Daily active"), d.optInt("dau").toString(), E3.Sun, Modifier.weight(1f))
             StatTile(t("نشطون هذا الأسبوع", "Weekly active"), d.optInt("wau").toString(), E3.Calendar, Modifier.weight(1f))

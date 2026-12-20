@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import app.sutoor.admin.ui.glass.E3
 import app.sutoor.admin.ui.glass.Emoji3D
 import app.sutoor.admin.ui.glass.Glass
 import app.sutoor.admin.ui.glass.GlassCard
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private val ROLLBACKABLE = setOf("config", "versions", "broadcasts", "memberships", "promos", "plus", "users")
@@ -28,7 +30,10 @@ private val ROLLBACKABLE = setOf("config", "versions", "broadcasts", "membership
 @Composable
 fun AuditScreen() {
     val s = LocalState.current
+    val scope = rememberCoroutineScope()
     val l = rememberLoad { s.backend.call("GET", "/admin/audit") }
+    var sigStatus by remember { mutableStateOf<String?>(null) }
+    val sigOkMsg = t("✓ كل تواقيع Ed25519 في السجل سليمة", "✓ All Ed25519 audit signatures verified")
     ScreenList {
         item {
             LoadView(l) { j ->
@@ -38,11 +43,20 @@ fun AuditScreen() {
                     GlassCard(Modifier.fillMaxWidth(), tint = statusColor(if (ok) "ok" else "broken").copy(alpha = 0.16f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Emoji3D(if (ok) E3.CheckMark else E3.Warning, 30.dp); Spacer(Modifier.width(10.dp))
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(if (ok) t("سلسلة السجل سليمة", "Audit chain intact") else t("السلسلة مكسورة عند #", "Chain broken at #") + chain.optInt("brokenAt"), style = Glass.type.headline)
                                 Text(t("${chain.optInt("count")} قيد · لا يمكن تعديل أو حذف أي قيد", "${chain.optInt("count")} entries · entries can't be edited or deleted"), style = Glass.type.footnote, color = Glass.colors.textSecondary)
                             }
+                            SmallButton(t("تحقق", "Verify")) {
+                                scope.launch {
+                                    sigStatus = runCatching {
+                                        val v = s.backend.call("GET", "/admin/audit/verify")
+                                        if (v.optBoolean("ok", true)) "$sigOkMsg (${v.optInt("verified", chain.optInt("count"))})" else errText(Exception(v.optString("error")))
+                                    }.getOrElse { errText(it) }
+                                }
+                            }
                         }
+                        sigStatus?.let { Text(it, style = Glass.type.caption, color = Glass.colors.accent, modifier = Modifier.padding(top = 6.dp)) }
                     }
                     j.optJSONArray("entries").objects().forEach { e -> AuditRow(e) }
                 }

@@ -99,7 +99,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "sutoor.db", null, DbTitl
         db.execSQL("CREATE TABLE collections(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
         db.execSQL("CREATE TABLE book_collections(book_id INTEGER NOT NULL, collection_id INTEGER NOT NULL, PRIMARY KEY(book_id, collection_id))")
         db.execSQL("CREATE INDEX ann_book ON annotations(book_id)")
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, DbTitles.VERSION)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -308,7 +308,7 @@ class Repo(context: Context) {
 
     private fun Cursor.book() = Book(
         id = getLong(col("id")), key = getString(col("key")), uri = getString(col("uri")), fileName = getString(col("file_name")),
-        title = BookTitles.display(getStringOrNull(col("title")), getString(col("file_name"))), author = getStringOrNull(col("author"))?.takeIf { it.isNotBlank() }, format = BookFormat.valueOf(getString(col("format"))),
+        title = BookTitles.display(getStringOrNull(col("title")), getString(col("file_name"))), author = getStringOrNull(col("author"))?.takeIf { it.isNotBlank() }, format = runCatching { BookFormat.valueOf(getString(col("format"))) }.getOrDefault(BookFormat.TXT),
         size = getLong(col("size")), folder = getStringOrNull(col("folder")), addedAt = getLong(col("added_at")), lastReadAt = getLong(col("last_read_at")),
         progression = getDouble(col("progression")), locator = getStringOrNull(col("locator")), favorite = getInt(col("favorite")) == 1,
         toRead = getInt(col("to_read")) == 1, haveRead = getInt(col("have_read")) == 1, coverPath = getStringOrNull(col("cover")), missing = getInt(col("missing")) == 1,
@@ -318,7 +318,7 @@ class Repo(context: Context) {
     )
 
     private fun Cursor.ann() = Annotation(
-        id = getLong(col("id")), bookId = getLong(col("book_id")), kind = AnnKind.valueOf(getString(col("kind"))), locator = getString(col("locator")),
+        id = getLong(col("id")), bookId = getLong(col("book_id")), kind = runCatching { AnnKind.valueOf(getString(col("kind"))) }.getOrDefault(AnnKind.HIGHLIGHT), locator = getString(col("locator")),
         text = getStringOrNull(col("text")), note = getStringOrNull(col("note")), color = getInt(col("color")), createdAt = getLong(col("created_at")),
         chapter = getStringOrNull(col("chapter")), progression = getDouble(col("progression")),
     )

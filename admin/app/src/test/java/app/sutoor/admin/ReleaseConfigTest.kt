@@ -9,9 +9,15 @@ import java.io.File
 class ReleaseConfigTest {
     @Test fun versionCodeMatchesName() {
         val name = BuildConfig.VERSION_NAME.removeSuffix("-dev")
-        val rc = Regex("""^1\.0\.0-rc(\d+)$""").matchEntire(name)?.groupValues?.get(1)?.toInt()
-        if (rc != null) assertEquals(100 + rc, BuildConfig.VERSION_CODE) else assertTrue(name, name == "1.0.0" && BuildConfig.VERSION_CODE >= 110)
-        assertTrue(BuildConfig.VERSION_CODE >= 103)
+        Regex("""^1\.0\.0(?:-rc(\d+))?$""").matchEntire(name)?.let { m ->
+            val rc = m.groupValues[1].toIntOrNull()
+            if (rc != null) assertEquals(100 + rc, BuildConfig.VERSION_CODE) else assertTrue(BuildConfig.VERSION_CODE >= 110)
+            return
+        }
+        val m = Regex("""^(\d+)\.(\d+)\.(\d+)$""").matchEntire(name) ?: error("unexpected versionName $name")
+        val (x, y, z) = m.destructured
+        assertEquals(x.toInt() * 100 + y.toInt() * 10 + z.toInt(), BuildConfig.VERSION_CODE)
+        assertTrue(BuildConfig.VERSION_CODE >= 110)
     }
 
     @Test fun tinkKeepRules() {

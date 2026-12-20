@@ -126,14 +126,20 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
         coll("releases")["vc5"] = JSONObject().put("id", "vc5").put("vc", 5).put("name", "0.5").put("date", t - 20 * day).put("notesAr", "إصلاح فتح ملفات MOBI وتحسين البحث العربي.").put("notesEn", "MOBI fix and better Arabic search.").put("i18n", JSONObject())
         coll("releases")["vc6"] = JSONObject().put("id", "vc6").put("vc", 6).put("name", "1.0").put("date", t - day).put("notesAr", "17 لغة، وضع الاستماع، ومزامنة WebDAV.").put("notesEn", "17 languages, listening mode and WebDAV sync.")
             .put("i18n", JSONObject().put("fr", JSONObject().put("notes", "17 langues, mode écoute et synchro WebDAV.")).put("tr", JSONObject().put("notes", "17 dil, dinleme modu ve WebDAV eşitleme.")))
+        coll("releases")["vc111"] = JSONObject().put("id", "vc111").put("vc", 111).put("name", "1.1.1").put("date", t).put("notesAr", "النسخة المجانية الكاملة، الورق والحبر، إصلاحات الإقلاع والاستقرار على أندرويد 12، ومزامنة لوحة سطور.").put("notesEn", "Full Free Edition, Paper & Ink, Android 12 startup fixes, and Sutoor Panel sync.").put("i18n", JSONObject())
         listOf(
+            Triple("ai_report", "إجابة غير دقيقة في تلخيص الفصل الثالث (بلاغ AI)", "epub"),
             Triple("bug", "ملف MOBI يتوقف عند الفتح على الإصدار 4", "mobi"), Triple("idea", "Please add a night timer for read aloud", "epub"),
             Triple("format", "أريد دعم ملفات DjVu الكبيرة", "djvu"), Triple("question", "كيف أنقل مكتبتي لهاتف جديد؟", ""),
         ).forEachIndexed { i, (cat, msg, fmt) ->
             val id = "fb_demo00$i"
-            coll("feedback")[id] = JSONObject().put("id", id).put("ts", t - i * 5 * 3_600_000L).put("vc", 6 - (i % 3)).put("sdk", 33 + i % 3).put("model", listOf("Pixel 8", "SM-A515F", "Redmi Note 12", "TECNO KI7")[i])
-                .put("format", fmt).put("lang", if (i == 1) "en" else "ar").put("category", cat).put("message", msg).put("status", if (i == 3) "answered" else "new")
+            coll("feedback")[id] = JSONObject().put("id", id).put("ts", t - i * 5 * 3_600_000L).put("vc", 111 - (i % 3)).put("sdk", 31 + i % 4).put("model", listOf("SM-T505", "Pixel 8", "SM-A515F", "Redmi Note 12", "TECNO KI7")[i])
+                .put("format", fmt).put("lang", if (i == 2) "en" else "ar").put("category", cat).put("message", msg).put("status", if (i == 4) "answered" else "new")
         }
+        coll("members")["m_demo_gm"] = JSONObject().put("id", "m_demo_gm").put("name", "طارق (مدير عام تجريبي)").put("role", "gm").put("createdAt", t - 5 * day).put("revoked", false)
+        coll("members")["m_demo_sup"] = JSONObject().put("id", "m_demo_sup").put("name", "سلمى (دعم فني)").put("role", "support").put("createdAt", t - 2 * day).put("revoked", false)
+        coll("approvals")["ap_demo_01"] = JSONObject().put("id", "ap_demo_01").put("action", "config.kill_switch").put("requestedBy", "m_demo_gm").put("reason", "ارتفاع أخطاء صيغة MOBI على الإصدار القديم").put("status", "pending").put("expiresAt", t + 48 * 3_600_000L).put("payload", JSONObject().put("flag", "converters").put("value", false))
+        coll("content")["quote"] = JSONObject().put("textAr", "القراءة حياةٌ تُضاف إلى حياتك، وكل كتابٍ نافذةٌ على عالمٍ جديد.").put("textEn", "Reading adds a life to your life; every book opens a new window.").put("author", "سطور").put("book", "مختارات سطور").put("updatedAt", t)
         coll("grants")["grant_demo_support"] = JSONObject().put("id", "grant_demo_support").put("agent", "support").put("scopes", JSONArray(listOf("read:feedback", "draft:support-reply")))
             .put("exp", t + 20 * day).put("issuedAt", t - day).put("deviceId", deviceId).put("revoked", false).put("note", "demo").put("createdAt", t - day)
         coll("alerts")["a1"] = JSONObject().put("id", "a1").put("ts", t - 40 * 60_000L).put("kind", "error_spike").put("key", "fail_mobi").put("today", 63).put("avg7", 6.1)
@@ -155,7 +161,7 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
     private fun defaultConfig() = JSONObject()
         .put("maintenance", JSONObject().put("on", false).put("messageAr", "").put("messageEn", "").put("until", JSONObject.NULL))
         .put("flags", JSONObject().put("ai", true).put("sync", true).put("ocr", true).put("ttsVoices", true).put("broadcasts", true).put("converters", true).put("metrics", true).put("dictionary", true))
-        .put("overrides", JSONArray()).put("minSupportedVc", 1).put("latestVc", 6).put("configTtlSec", 3600)
+        .put("overrides", JSONArray()).put("minSupportedVc", 1).put("latestVc", 111).put("configTtlSec", 3600)
 
     private fun broadcast(id: String, status: String, style: String, tAr: String, tEn: String, bAr: String, bEn: String, target: JSONObject) = JSONObject()
         .put("id", id).put("status", status).put("style", style).put("titleAr", tAr).put("titleEn", tEn).put("bodyAr", bAr).put("bodyEn", bEn)
@@ -421,6 +427,48 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
             val d = createDraft("agent:l10n", g.getString("id"), "translation", JSONObject().put("coll", c).put("id", doc.getString("id")).put("i18n", i18n).put("machine", false).put("missing", JSONArray(targets)),
                 "لا يوجد مزوّد ذكاء اصطناعي في الوضع التجريبي: ${targets.size} لغة معبأة بالإنجليزية ومعلَّمة للمراجعة.")
             return ok().put("agent", "l10n").put("drafts", JSONArray().put(d))
+        }
+        // ---------------------------------------------------------------- V2-1 RBAC + Daily Content + Audit Verify
+        if (p == "/admin/me") return ok().put("role", "owner").put("deviceId", deviceId).put("perms", JSONArray(listOf("*")))
+        if (p == "/admin/audit/verify") return ok().put("ok", true).put("verified", audit.size).put("chain", verifyChain())
+        if (p == "/admin/members" && method == "GET") return ok().put("members", JSONArray(list("members")))
+        m = Regex("^/admin/members/([\\w-]{3,64})$").find(p)
+        if (m != null && method == "DELETE") {
+            val mem = get("members", m.groupValues[1]) ?: throw BackendException(404, "not_found", "Not found")
+            return ok().put("seq", mutate(actor, "member.revoke", "members", m.groupValues[1], mem.put("revoked", true), r.ifEmpty { "revoked" }))
+        }
+        if (p == "/admin/invites" && method == "GET") return ok().put("invites", JSONArray(list("invites")))
+        if (p == "/admin/invites" && method == "POST") {
+            val id = "inv_" + UUID.randomUUID().toString().take(8)
+            val code = "STR-" + UUID.randomUUID().toString().uppercase().take(8)
+            val ttlH = b.optInt("ttlHours", 24).coerceIn(1, 168)
+            val inv = JSONObject().put("id", id).put("name", b.optString("name")).put("role", b.optString("role", "support")).put("expiresAt", now() + ttlH * 3_600_000L).put("used", false).put("revoked", false)
+            val seq = mutate(actor, "invite.create", "invites", id, inv, r.ifEmpty { "invite" })
+            return ok().put("invite", inv).put("code", code).put("seq", seq)
+        }
+        m = Regex("^/admin/invites/([\\w-]{3,64})$").find(p)
+        if (m != null && method == "DELETE") {
+            val inv = get("invites", m.groupValues[1]) ?: throw BackendException(404, "not_found", "Not found")
+            return ok().put("seq", mutate(actor, "invite.revoke", "invites", m.groupValues[1], inv.put("revoked", true), r.ifEmpty { "revoked" }))
+        }
+        if (p == "/admin/staff-grants" && method == "GET") return ok().put("grants", JSONArray(list("staff_grants")))
+        m = Regex("^/admin/staff-grants/([\\w-]{3,64})$").find(p)
+        if (m != null && method == "DELETE") {
+            val g = get("staff_grants", m.groupValues[1]) ?: throw BackendException(404, "not_found", "Not found")
+            return ok().put("seq", mutate(actor, "staff_grant.revoke", "staff_grants", m.groupValues[1], g.put("revoked", true), r.ifEmpty { "revoked" }))
+        }
+        if (p == "/admin/approvals" && method == "GET") return ok().put("approvals", JSONArray(list("approvals")))
+        m = Regex("^/admin/approvals/([\\w-]{3,64})/(approve|reject)$").find(p)
+        if (m != null && method == "POST") {
+            val ap = get("approvals", m.groupValues[1]) ?: throw BackendException(404, "not_found", "Not found")
+            val nextSt = if (m.groupValues[2] == "approve") "approved" else "rejected"
+            val next = ap.put("status", nextSt).put("decidedAt", now()).put("decidedBy", actor)
+            return ok().put("approval", next).put("seq", mutate(actor, "approval.$nextSt", "approvals", m.groupValues[1], next, r.ifEmpty { nextSt }))
+        }
+        if (p == "/admin/content/quote" && method == "GET") return ok().put("content", get("content", "quote") ?: JSONObject())
+        if (p == "/admin/content/quote" && method == "PUT") {
+            val c = b.optJSONObject("content") ?: JSONObject()
+            return ok().put("content", c).put("seq", mutate(actor, "content.quote", "content", "quote", c, r.ifEmpty { "quote" }))
         }
         throw BackendException(404, "not_found", "Not found: $p")
     }

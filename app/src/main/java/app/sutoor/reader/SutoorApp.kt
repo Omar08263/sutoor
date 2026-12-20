@@ -53,13 +53,14 @@ class SutoorApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Backup.applyPending(this) // [track-a] #115 staged restore, before anything opens the DB
+        CrashGuard.install(this)
+        runCatching { Backup.applyPending(this) }.onFailure { CrashGuard.record(this, "backup_restore", it) } // [track-a] #115 staged restore, before anything opens the DB
         prefs = Prefs(this)
         repo = Repo(this) // v1.1: no library load here; TrackA.init loads it once, after its hooks are installed
         library = Library(this, repo, prefs)
-        TrackA.init(this, repo) // [track-a] library/sync/privacy hooks
-        ModeController.init(this) // [track-e] restores active modes + their theme
-        Integration.wire(this) // [integrator] cross-track seams (integration/Integration.kt)
+        runCatching { TrackA.init(this, repo) }.onFailure { CrashGuard.record(this, "track_a_init", it); runCatching { repo.refresh() } } // [track-a] library/sync/privacy hooks
+        runCatching { ModeController.init(this) }.onFailure { CrashGuard.record(this, "mode_init", it) } // [track-e] restores active modes + their theme
+        runCatching { Integration.wire(this) }.onFailure { CrashGuard.record(this, "integration_wire", it) } // [integrator] cross-track seams (integration/Integration.kt)
     }
 }
 

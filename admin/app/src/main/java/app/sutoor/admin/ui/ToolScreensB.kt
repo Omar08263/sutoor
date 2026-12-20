@@ -239,11 +239,15 @@ fun SupportTool() {
     val load = rememberLoad { s.backend.call("GET", "/admin/feedback") }
     ScreenList {
         item { Note(t("ملاحظات من داخل القارئ: الجهاز والإصدار والصيغة والنص فقط — لا محتوى كتب ولا معرّفات تثبيت.", "Feedback from inside the reader: device, version, format and text only — never book content or install ids.")) }
-        item { GlassSegmented(listOf(t("جديدة", "New"), t("الكل", "All")), filter, { filter = it }, Modifier.fillMaxWidth()) }
+        item { GlassSegmented(listOf(t("جديدة", "New"), t("بلاغات AI", "AI reports"), t("الكل", "All")), filter, { filter = it }, Modifier.fillMaxWidth()) }
         item {
             LoadView(load) { j ->
                 val all = j.optJSONArray("feedback").objects()
-                val list = if (filter == 0) all.filter { it.optString("status") == "new" } else all
+                val list = when (filter) {
+                    0 -> all.filter { it.optString("status") == "new" }
+                    1 -> all.filter { it.optString("category") == "ai_report" }
+                    else -> all
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (list.isEmpty()) Panel(t("الصندوق فارغ", "Inbox is empty"), E3.CheckMark) { Note(t("لا ملاحظات جديدة.", "No new feedback.")) }
                     list.forEach { f -> FeedbackCard(f) }
@@ -258,10 +262,10 @@ private fun FeedbackCard(f: JSONObject) {
     val s = LocalState.current
     val id = f.optString("id")
     val cat = f.optString("category")
-    val catLabel = when (cat) { "bug" -> t("خلل", "Bug"); "idea" -> t("فكرة", "Idea"); "format" -> t("صيغة", "Format"); "question" -> t("سؤال", "Question"); else -> t("أخرى", "Other") }
+    val catLabel = when (cat) { "ai_report" -> t("بلاغ ذكاء اصطناعي", "AI report"); "bug" -> t("خلل", "Bug"); "idea" -> t("فكرة", "Idea"); "format" -> t("صيغة", "Format"); "question" -> t("سؤال", "Question"); else -> t("أخرى", "Other") }
     val tMark = t("تحديث حالة الملاحظة", "Update feedback status")
     val tDraft = t("مسودة رد من وكيل الدعم", "Draft a reply with the support agent")
-    Panel(catLabel, when (cat) { "bug" -> E3.Warning; "idea" -> E3.LightBulb; "format" -> E3.PageFacingUp; else -> E3.SpeechBalloon }, trailing = { Pill(when (f.optString("status")) { "new" -> t("جديدة", "new"); "read" -> t("مقروءة", "read"); "answered" -> t("تم الرد", "answered"); else -> t("مغلقة", "closed") }, statusColor(if (f.optString("status") == "new") "pending" else "ok")) }) {
+    Panel(catLabel, when (cat) { "ai_report" -> E3.CrystalBall; "bug" -> E3.Warning; "idea" -> E3.LightBulb; "format" -> E3.PageFacingUp; else -> E3.SpeechBalloon }, trailing = { Pill(when (f.optString("status")) { "new" -> t("جديدة", "new"); "read" -> t("مقروءة", "read"); "answered" -> t("تم الرد", "answered"); else -> t("مغلقة", "closed") }, statusColor(if (f.optString("status") == "new") "pending" else "ok")) }) {
         Text(f.optString("message"), style = Glass.type.callout)
         Text(listOfNotNull("v" + f.optString("vc"), "API " + f.optString("sdk"), f.optString("model").takeIf { it.isNotBlank() }, f.optString("format").takeIf { it.isNotBlank() }?.uppercase(), fmtTime(f.optLong("ts"))).joinToString(" · "), style = Glass.type.caption, color = Glass.colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

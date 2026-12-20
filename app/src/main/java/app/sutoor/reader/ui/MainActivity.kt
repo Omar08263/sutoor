@@ -72,7 +72,7 @@ class MainActivity : AppCompatActivity() {
     private var openedReader = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen() // v1.1: SplashScreen API (paper/ink + logo), no white flash
+        runCatching { installSplashScreen() }.onFailure { setTheme(R.style.Theme_Sutoor) } // v1.1.1: safe SplashScreen fallback on Android 12 One UI
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         hasAccess.value = app.library.hasAllFilesAccess()
@@ -125,10 +125,12 @@ class MainActivity : AppCompatActivity() {
                 RemoteOverlay() // [track-f] backend broadcasts, version rules, maintenance, feedback sheet
             }
         }
-        TrackAGate.onCreate(this) // [track-a]
-        handleIntent(intent)
+        runCatching { TrackAGate.onCreate(this) }.onFailure { app.sutoor.reader.CrashGuard.record(this, "track_a_gate", it) } // [track-a]
+        runCatching { handleIntent(intent) }.onFailure { app.sutoor.reader.CrashGuard.record(this, "handle_intent", it) }
         if (savedInstanceState == null && app.prefs.onboarded && app.prefs.app.value.readOnStart && intent?.action == Intent.ACTION_MAIN) {
-            app.repo.book(app.prefs.lastBookId)?.takeIf { !it.inTrash && !it.missing }?.let { openBook(it) }
+            runCatching {
+                app.repo.book(app.prefs.lastBookId)?.takeIf { !it.inTrash && !it.missing }?.let { openBook(it) }
+            }.onFailure { app.sutoor.reader.CrashGuard.record(this, "read_on_start", it) }
         }
     }
 

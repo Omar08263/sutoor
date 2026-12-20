@@ -290,26 +290,34 @@ fun LibraryDrawer(current: Section, permanent: Boolean = false, onSelect: (Secti
     // phone's modal drawer sheet pinned open.
     val width = if (permanent) 264.dp else 300.dp
     val fill = if (c.flat) (if (c.dark) ReadEra.PageBg else c.meshBase) else c.meshBase.copy(alpha = 0.94f)
-    ModalDrawerSheet(drawerContainerColor = Color.Transparent, drawerShape = RoundedCornerShape(0.dp), windowInsets = WindowInsets(0), drawerTonalElevation = 0.dp) {
-        Column(Modifier.fillMaxHeight().width(width)
-            .then(if (permanent) Modifier.background(fill).drawBehind { drawLine(c.separator, androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, 0f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, size.height), 1.dp.toPx()) }
-                else Modifier.glass(RoundedCornerShape(topEnd = 0.dp), tint = fill, elevation = 16.dp))
-            .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Emoji3D(E3.Books, 40.dp)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(stringResource(R.string.app_name), style = Glass.type.title3, color = c.text)
-                    Text(stringResource(R.string.drawer_subtitle), style = Glass.type.caption, color = c.textSecondary)
-                }
+    val body: @Composable ColumnScope.() -> Unit = {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Emoji3D(E3.Books, 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(stringResource(R.string.app_name), style = Glass.type.title3, color = c.text)
+                Text(stringResource(R.string.drawer_subtitle), style = Glass.type.caption, color = c.textSecondary)
             }
-            HorizontalDivider(color = c.separator)
-            drawerEntries.forEach { e -> DrawerRow(e.icon, stringResource(e.label), e.section == current) { onSelect(e.section) } }
-            HorizontalDivider(Modifier.padding(vertical = 6.dp), color = c.separator)
-            DrawerRow(Icons.Default.Settings, stringResource(R.string.settings), false, onSettings)
-            DrawerRow(Icons.Outlined.FavoriteBorder, stringResource(R.string.support_reader), false, onSupport)
-            DrawerRow(Icons.Outlined.Email, stringResource(R.string.send_feedback), false, onFeedback)
-            Spacer(Modifier.height(12.dp))
+        }
+        HorizontalDivider(color = c.separator)
+        drawerEntries.forEach { e -> DrawerRow(e.icon, stringResource(e.label), e.section == current) { onSelect(e.section) } }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = c.separator)
+        DrawerRow(Icons.Default.Settings, stringResource(R.string.settings), false, onSettings)
+        DrawerRow(Icons.Outlined.FavoriteBorder, stringResource(R.string.support_reader), false, onSupport)
+        DrawerRow(Icons.Outlined.Email, stringResource(R.string.send_feedback), false, onFeedback)
+        Spacer(Modifier.height(12.dp))
+    }
+    if (permanent) {
+        PermanentDrawerSheet(modifier = Modifier.width(width), drawerContainerColor = Color.Transparent, drawerShape = RoundedCornerShape(0.dp), windowInsets = WindowInsets(0), drawerTonalElevation = 0.dp) {
+            Column(Modifier.fillMaxSize().background(fill)
+                .drawBehind { drawLine(c.separator, androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, 0f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, size.height), 1.dp.toPx()) }
+                .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), content = body)
+        }
+    } else {
+        ModalDrawerSheet(drawerContainerColor = Color.Transparent, drawerShape = RoundedCornerShape(0.dp), windowInsets = WindowInsets(0), drawerTonalElevation = 0.dp) {
+            Column(Modifier.fillMaxHeight().width(width)
+                .glass(RoundedCornerShape(topEnd = 0.dp), tint = fill, elevation = 16.dp)
+                .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), content = body)
         }
     }
 }

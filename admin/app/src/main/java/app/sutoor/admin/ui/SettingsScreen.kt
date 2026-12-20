@@ -33,6 +33,7 @@ fun SettingsScreen(onClose: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val devices = rememberLoad { s.backend.call("GET", "/admin/devices") }
+    val me = rememberLoad { s.backend.call("GET", "/admin/me") }
     val tRevoke = t("إلغاء ربط جهاز", "Revoke a device")
     val pairedOk = t("تم الربط ✓ هذا الجهاز هو المالك الآن.", "Paired ✓ this device is now the owner.")
     val reachable = t("الخادم متاح ✓", "Backend reachable ✓")
@@ -43,6 +44,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             Panel(t("الخادم", "Backend"), E3.Cloud) {
                 Text(t("اتركه فارغًا للعمل في الوضع التجريبي بدون خادم.", "Leave empty to use the offline demo mode."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
                 GlassField(url, { url = it.trim() }, "https://sutoor-control.sutoor.workers.dev")
+                if (url.isEmpty()) SmallButton(t("استخدم خادم سطور الرسمي", "Use official Sutoor backend")) { url = "https://sutoor-control.sutoor.workers.dev" }
                 GlassField(code, { code = it.trim() }, t("رمز الربط لمرة واحدة (من الخادم)", "One-time pairing code (from the backend)"), password = false)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                     SmallButton(t("فحص", "Test"), enabled = !busy) {
@@ -67,6 +69,11 @@ fun SettingsScreen(onClose: () -> Unit) {
         }
         item {
             Panel(t("هوية هذا الجهاز", "This device's identity"), E3.MobilePhone) {
+                if (me is Load.Ok) {
+                    val role = me.v.optString("role", "owner")
+                    val permsN = me.v.optJSONArray("perms")?.length() ?: 0
+                    KeyValue(t("الرتبة", "Role"), if (role == "owner") t("المالك (كامل الصلاحيات)", "Owner (full access)") else "$role ($permsN perms)")
+                }
                 KeyValue(t("معرّف الجهاز", "Device id"), s.key.deviceId)
                 KeyValue(t("بصمة المفتاح", "Key fingerprint"), s.key.fingerprint)
                 Text(t("مفتاح Ed25519 محفوظ مشفّرًا بمفتاح Android Keystore ولا يغادر الهاتف. كل طلب تحكم موقّع به.", "Ed25519 key stored encrypted by an Android Keystore key; it never leaves the phone. Every control request is signed with it."), style = Glass.type.caption, color = Glass.colors.textTertiary)

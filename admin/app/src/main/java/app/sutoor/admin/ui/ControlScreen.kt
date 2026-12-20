@@ -88,10 +88,32 @@ private fun ConfigPanels(cfg: JSONObject) {
     var minVc by remember(cfg.toString()) { mutableStateOf(cfg.optInt("minSupportedVc", 1).toString()) }
     var latestVc by remember(cfg.toString()) { mutableStateOf(cfg.optInt("latestVc", 1).toString()) }
     val tMaint = t("تغيير وضع الصيانة", "Change maintenance mode")
+    val tEmergency = t("وضع الطوارئ الآمن", "Emergency safe mode")
     val tFlag = t("تغيير مفتاح إيقاف", "Change kill switch")
     val tVer = t("تغيير حدود الإصدارات", "Change version limits")
     val sumMaint = t("أثناء الصيانة تبقى القراءة تعمل دون اتصال، وتتوقف المزايا المتصلة فقط.", "During maintenance reading keeps working offline; only online features pause.")
+    val allOnlineOff = mOn && !flags.optBoolean("ai", true) && !flags.optBoolean("sync", true) && !flags.optBoolean("broadcasts", true)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Panel(t("وضع الطوارئ الآمن", "Emergency safe mode"), E3.Warning, trailing = { Pill(if (allOnlineOff) t("مُفعّل", "ACTIVE") else t("عادي", "normal"), statusColor(if (allOnlineOff) "block" else "ok")) }) {
+            Text(t("زر واحد يوقف كل المزايا المتصلة (AI، المزامنة، الرسائل) ويفعّل الصيانة، بينما تبقى القراءة المحلية تعمل 100%.", "One tap pauses all online features (AI, sync, broadcasts) and enables maintenance while local reading keeps working 100%."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
+            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton(if (allOnlineOff) t("إلغاء وضع الطوارئ", "Exit emergency mode") else t("تفعيل وضع الطوارئ", "Activate safe mode"), prominent = !allOnlineOff) {
+                    val enableSafe = !allOnlineOff
+                    val next = JSONObject(cfg.toString())
+                    val nextM = JSONObject(m.toString()).put("on", enableSafe)
+                    if (enableSafe && nextM.optString("messageAr").isBlank()) {
+                        nextM.put("messageAr", "التطبيق في وضع الطوارئ الآمن — قراءتك وكتبك تعمل بلا إنترنت كالمعتاد.")
+                        nextM.put("messageEn", "Emergency safe mode — your books and offline reading keep working normally.")
+                    }
+                    next.put("maintenance", nextM)
+                    val nf = next.getJSONObject("flags")
+                    listOf("ai", "sync", "broadcasts", "metrics").forEach { nf.put(it, !enableSafe) }
+                    s.change(tEmergency, if (enableSafe) "SAFE MODE ON" else "SAFE MODE OFF") { reason, at ->
+                        s.backend.call("PUT", "/admin/config", JSONObject().put("config", next), reason, at); null
+                    }
+                }
+            }
+        }
         Panel(t("وضع الصيانة", "Maintenance mode"), E3.Gear, trailing = { GlassToggle(mOn, { mOn = it }) }) {
             Text(sumMaint, style = Glass.type.footnote, color = Glass.colors.textSecondary)
             GlassField(mAr, { mAr = it }, t("الرسالة بالعربية", "Message (Arabic)"), singleLine = false)

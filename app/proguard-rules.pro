@@ -49,3 +49,10 @@
 -keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
 # Enums persisted by name in prefs/backups (valueOf on stored strings).
 -keepclassmembers enum app.sutoor.reader.** { public static **[] values(); public static ** valueOf(java.lang.String); }
+
+# --- v1.1.1 startup & rendering safety (SplashScreen, Haze glass/blur, WorkManager workers, CrashGuard)
+-keep class androidx.core.splashscreen.** { *; }
+-keep class dev.chrisbanes.haze.** { *; }
+-dontwarn dev.chrisbanes.haze.**
+-keep class app.sutoor.reader.sync.AutoBackup$Worker { *; }
+-keep class app.sutoor.reader.CrashGuard { *; }

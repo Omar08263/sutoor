@@ -10,6 +10,9 @@ import app.sutoor.admin.ui.glass.GlassListRow
 data class Tool(val id: String, val ar: String, val en: String, val subAr: String, val subEn: String, val emoji: E3, val feature: Int)
 
 val TOOLS = listOf(
+    Tool("team", "الفريق والرتب", "Team & roles", "المالك + 5 رتب ودعوات الأجهزة والصلاحيات", "Owner + 5 roles, device invites & grants", E3.Crown, 201),
+    Tool("approvals", "الموافقات الثنائية", "Two-person approvals", "اعتماد أو رفض الإجراءات الحساسة", "Approve or reject sensitive actions", E3.Key, 202),
+    Tool("content", "المحتوى اليومي", "Daily content", "اقتباس اليوم والمحتوى المتزامن مع سطور", "Quote of the day synced with Sutoor", E3.Scroll, 203),
     Tool("overrides", "استثناءات المفاتيح", "Flag overrides", "أوقف ميزة لإصدار أو فئة فقط", "Turn a feature off for one version or tier", E3.Label, 162),
     Tool("crashes", "تحليل الأعطال", "Crash analysis", "الصيغة × الإصدار × أندرويد × الطراز", "Format × version × Android × model", E3.Magnifier, 180),
     Tool("experiments", "تجارب A/B", "A/B experiments", "نِسب وإيقاف تلقائي عند الأخطاء", "Splits with auto-stop on errors", E3.Bullseye, 183),
@@ -52,6 +55,9 @@ private fun ToolsHub(onOpen: (String?) -> Unit) {
 @Composable
 fun ToolScreen(id: String) {
     when (id) {
+        "team" -> TeamRolesTool()
+        "approvals" -> ApprovalsTool()
+        "content" -> DailyContentTool()
         "overrides" -> OverridesTool()
         "crashes" -> CrashesTool()
         "experiments" -> ExperimentsTool()

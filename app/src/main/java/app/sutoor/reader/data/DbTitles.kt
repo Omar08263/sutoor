@@ -23,9 +23,17 @@ object DbTitles {
                 if (newTitle != null || dropAuthor) fixes += Triple(id, newTitle, dropAuthor)
             }
         }
-        for ((id, t, drop) in fixes) {
-            if (t != null) db.execSQL("UPDATE books SET title=? WHERE id=?", arrayOf<Any>(t, id))
-            if (drop) db.execSQL("UPDATE books SET author=NULL WHERE id=?", arrayOf<Any>(id))
+        if (fixes.isNotEmpty()) {
+            db.beginTransaction()
+            try {
+                for ((id, t, drop) in fixes) {
+                    if (t != null) db.execSQL("UPDATE books SET title=? WHERE id=?", arrayOf<Any>(t, id))
+                    if (drop) db.execSQL("UPDATE books SET author=NULL WHERE id=?", arrayOf<Any>(id))
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 }

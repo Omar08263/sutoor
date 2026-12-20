@@ -131,7 +131,7 @@ private fun AddOverride(list: List<ToolLogic.Override>) {
 /** What a given install would see — the same resolution the server performs. */
 @Composable
 private fun Preview(cfg: JSONObject, list: List<ToolLogic.Override>) {
-    var vc by remember { mutableStateOf("4") }
+    var vc by remember { mutableStateOf("111") }
     var tier by remember { mutableIntStateOf(0) }
     val flagsJ = cfg.optJSONObject("flags") ?: JSONObject()
     val flags = ToolLogic.FLAGS.associateWith { flagsJ.optBoolean(it, true) }
