@@ -159,6 +159,9 @@ export const ROUTE_PERMS: RoutePerm[] = [
   { m: "GET", re: /^\/admin\/v2\/overview$/, perm: "dashboard.read", sample: "/admin/v2/overview" },
   { m: "PUT", re: /^\/admin\/v2\/policy$/, perm: "config.write", sample: "/admin/v2/policy", body: { policy: { enforceE2e: true } } },
   { m: "POST", re: /^\/admin\/v2\/message$/, perm: "broadcasts.write", sample: "/admin/v2/message", body: { to: "user@gmail.com", ciphertext: "STV2:test" } },
+  { m: "GET", re: /^\/admin\/community\/overview$/, perm: "dashboard.read", sample: "/admin/community/overview" },
+  { m: "POST", re: /^\/admin\/community\/moderate$/, perm: "users.suspend", sample: "/admin/community/moderate", body: { userId: "STR-100201", op: "mute" } },
+  { m: "POST", re: /^\/admin\/community\/notify$/, perm: "broadcasts.write", sample: "/admin/community/notify", body: { title: "تحديث", body: "رسالة", target: "all" } },
 ];
 
 export function routePerm(method: string, path: string): RoutePerm | null {

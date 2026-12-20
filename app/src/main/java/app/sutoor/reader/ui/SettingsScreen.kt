@@ -50,7 +50,9 @@ import app.sutoor.reader.reader.ReaderThemes
 import app.sutoor.reader.reader.SleepTimer
 import app.sutoor.reader.reader.TextActions
 import app.sutoor.reader.ui.glass.*
-import app.sutoor.reader.v2.ShowcasePrefs
+import app.sutoor.reader.community.CommunityActivity
+import app.sutoor.reader.community.CommunityStore
+import app.sutoor.reader.community.SmartBannersEngine
 import app.sutoor.reader.v2.SutoorV2Activity
 
 /**
@@ -80,13 +82,17 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
         Column(Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).padding(top = topPad + 8.dp, bottom = 40.dp).padding(horizontal = 16.dp)) { // v1.1: 8 dp grid
             when (page) {
                 "root" -> {
-                    GlassSectionTitle("سطور v2.0 Ultra ✨")
+                    val commAcc by CommunityStore.account.collectAsState()
+                    GlassSectionTitle("الحساب والمجتمع")
                     Group {
-                        NavRow("مختبر سطور العبقري (20+ أداة)", "القراءة البيونية، RSVP، البطاقات، الاستشهاد، الأصوات") { ctx.startActivity(SutoorV2Activity.intent(ctx, 0)) }
-                        NavRow("حساب Google والرسائل المشفّرة", "تسجيل الدخول، المزامنة، إرسال رسائل وملفات AES-256-GCM") { ctx.startActivity(SutoorV2Activity.intent(ctx, 1)) }
-                        NavRow("الدرع الأمني والحماية القصوى", "تقييم الأمان، منع التلاعب، درع منع التصوير") { ctx.startActivity(SutoorV2Activity.intent(ctx, 2)) }
-                        NavRow("حديقة القراءة والإنجازات (80+ ميزة)", "الأوسمة المصوّرة، الشجرة، لوحة الأوامر الشاملة") { ctx.startActivity(SutoorV2Activity.intent(ctx, 3)) }
-                        NavRow("إعادة عرض جولة التحديث v2.0", "شاهد الشرح المصوّر لكل ما هو جديد") { ShowcasePrefs.reset(ctx); ctx.startActivity(SutoorV2Activity.intent(ctx, 3)) }
+                        NavRow(
+                            "حساب سطور ومجتمع القرّاء",
+                            commAcc?.let { "${it.displayName} · ${it.userId}" } ?: "تسجيل الدخول بحساب جوجل أو البريد، الأصدقاء، الغرف، وتبادل الكتب",
+                        ) { ctx.startActivity(CommunityActivity.intent(ctx, 0)) }
+                        NavRow("الإشعارات الذكية واللافتات", "عرض لافتة تذكير ذكية من مكتبة الـ 200 تنبيه سياقي") {
+                            SmartBannersEngine.showRandomMilestone()
+                            android.widget.Toast.makeText(ctx, "نظام الإشعارات واللافتات الذكية نشط ✓", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                     GlassSectionTitle(stringResource(R.string.st_general))
                     Group {
@@ -113,6 +119,42 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
                         GlassSwitchRow(stringResource(R.string.st_multidoc), a.multiDoc, { v -> setA { it.copy(multiDoc = v) } }, subtitle = stringResource(R.string.st_multidoc_sub))
                         GlassSwitchRow(stringResource(R.string.keep_screen_on), r.keepScreenOn, { v -> setR { it.copy(keepScreenOn = v) } })
                         GlassSwitchRow(stringResource(R.string.status_line), r.showClock, { v -> setR { it.copy(showClock = v) } })
+                        GlassSwitchRow(
+                            "وضع الحبر الإلكتروني السريع (E-Ink)",
+                            a.appTheme == "eink_pure",
+                            { on ->
+                                setA { it.copy(appTheme = if (on) "eink_pure" else "teal") }
+                                setR { it.copy(flipAnimation = !on) }
+                            },
+                            subtitle = "تباين حاد وإيقاف الحركات تلقائياً لشاشات القراءة المريحة",
+                        )
+                    }
+                    GlassSectionTitle("أدوات القراءة والدراسة المتقدمة")
+                    Group {
+                        NavRow("القراءة السريعة والدراسة", "القراءة البيونية المتصلة، مسرح RSVP، بطاقات SM-2، الاستشهاد الأكاديمي، كبسولة الزمن، والأصوات المحيطية") {
+                            ctx.startActivity(SutoorV2Activity.intent(ctx, 0))
+                        }
+                        NavRow("الأمان والتشفير وفحص التلاعب", "تشفير AES-256-GCM، درع منع التصوير، بصمة SHA-256، وسجل الرقابة الذكية") {
+                            ctx.startActivity(SutoorV2Activity.intent(ctx, 2))
+                        }
+                        NavRow("الإنجازات وحديقة القراءة", "أوسمة السلاسل ومراحل القراءة التراكمية") {
+                            ctx.startActivity(SutoorV2Activity.intent(ctx, 3))
+                        }
+                        NavRow("تصدير ملاحظات Obsidian وNotion", "تصدير جميع اقتباساتك وملاحظاتك بصيغة Markdown مفتوحة") {
+                            val anns = runCatching { app.repo.allAnnotations().filter { !it.text.isNullOrBlank() } }.getOrDefault(emptyList())
+                            val md = buildString {
+                                append("# ملاحظات واقتباسات سطور\n\n")
+                                anns.forEach { an ->
+                                    append("> ${an.text?.trim()}\n")
+                                    if (!an.note.isNullOrBlank()) append("- ملاحظة: ${an.note}\n")
+                                    append("\n")
+                                }
+                            }
+                            TextActions.share(ctx, md.ifBlank { "# لا توجد اقتباسات بعد في سطور" })
+                        }
+                        NavRow("دليل جميع مزايا سطور (80+ ميزة)", "بحث وتشغيل سريع لجميع أدوات التطبيق والصيغ المدعومة (60+ صيغة)") {
+                            ctx.startActivity(SutoorV2Activity.intent(ctx, 4))
+                        }
                     }
                     GlassSectionTitle(stringResource(R.string.st_other))
                     Group {

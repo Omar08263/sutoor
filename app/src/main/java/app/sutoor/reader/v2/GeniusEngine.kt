@@ -22,23 +22,41 @@ import kotlin.random.Random
  * All core algorithms are pure JVM-testable Kotlin with zero external bloat.
  */
 
-// ------------------------------------------------------------------ #1 Bionic Fast-Anchor Reading Engine (Arabic + Latin)
+// ------------------------------------------------------------------ #1 Bionic Fast-Anchor Reading Engine (Arabic-shaping safe + Latin)
 object BionicEngine {
     data class WordPart(val boldPrefix: String, val rest: String)
+
+    // Arabic letters that do NOT connect to the following letter (right-joining only)
+    private val arabicNonLeftJoining = setOf('ا', 'أ', 'إ', 'آ', 'د', 'ذ', 'ر', 'ز', 'و', 'ؤ', 'ة', 'ى', 'ء')
+    private fun isArabicLetter(ch: Char): Boolean = ch in '\u0621'..'\u064A'
 
     fun splitWord(word: String, ratio: Float = 0.45f): WordPart {
         if (word.length <= 1) return WordPart(word, "")
         val cut = ceil(word.length * ratio.coerceIn(0.25f, 0.7f)).toInt().coerceIn(1, word.length)
-        return WordPart(word.substring(0, cut), word.substring(cut))
+        var head = word.substring(0, cut)
+        var tail = word.substring(cut)
+        // Preserve cursive ligatures in Arabic by adding ZWJ (\u200D) across SpanStyle boundary when letters join
+        if (head.isNotEmpty() && tail.isNotEmpty()) {
+            val lastHead = head.lastOrNull { isArabicLetter(it) }
+            val firstTail = tail.firstOrNull { isArabicLetter(it) }
+            if (lastHead != null && firstTail != null && lastHead !in arabicNonLeftJoining) {
+                head += "\u200D"
+                tail = "\u200D$tail"
+            }
+        }
+        return WordPart(head, tail)
     }
 
     fun transform(text: String, ratio: Float = 0.45f): List<WordPart> =
         text.split(Regex("\\s+")).filter { it.isNotEmpty() }.map { splitWord(it, ratio) }
 }
 
-// ------------------------------------------------------------------ #2 RSVP Speed-Reading Theater (150–900 WPM + ORP)
+// ------------------------------------------------------------------ #2 RSVP Speed-Reading Theater (150–900 WPM + Arabic-safe ORP)
 object RsvpEngine {
     data class Frame(val before: String, val pivot: String, val after: String, val delayMs: Long)
+
+    private val arabicNonLeftJoining = setOf('ا', 'أ', 'إ', 'آ', 'د', 'ذ', 'ر', 'ز', 'و', 'ؤ', 'ة', 'ى', 'ء')
+    private fun isArabicLetter(ch: Char): Boolean = ch in '\u0621'..'\u064A'
 
     fun pivotIndex(word: String): Int = when (word.length) {
         0, 1 -> 0
@@ -59,7 +77,24 @@ object RsvpEngine {
         }
         if (clean.isEmpty()) return Frame("", "", "", baseMs)
         val idx = pivotIndex(clean)
-        return Frame(clean.substring(0, idx), clean.substring(idx, idx + 1), clean.substring(idx + 1), extra)
+        var before = clean.substring(0, idx)
+        var pivot = clean.substring(idx, idx + 1)
+        var after = clean.substring(idx + 1)
+        // Preserve cursive Arabic joining across the red ORP pivot span
+        val pChar = pivot.first()
+        if (isArabicLetter(pChar)) {
+            val prevLetter = before.lastOrNull { isArabicLetter(it) }
+            if (prevLetter != null && prevLetter !in arabicNonLeftJoining) {
+                before += "\u200D"
+                pivot = "\u200D$pivot"
+            }
+            val nextLetter = after.firstOrNull { isArabicLetter(it) }
+            if (nextLetter != null && pChar !in arabicNonLeftJoining) {
+                pivot += "\u200D"
+                after = "\u200D$after"
+            }
+        }
+        return Frame(before, pivot, after, extra)
     }
 
     fun tokenize(text: String): List<String> = text.split(Regex("\\s+")).filter { it.isNotBlank() }

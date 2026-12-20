@@ -50,7 +50,7 @@ export const DEFAULT_CONFIG = {
   },
   overrides: [] as Array<{ flag: string; value: boolean; minVc?: number; maxVc?: number; tier?: string }>,
   minSupportedVc: 1,
-  latestVc: 200,
+  latestVc: 210,
   configTtlSec: 3600,
   aiQuota: { free: 3, plus: 60 },
 };
@@ -225,6 +225,83 @@ export class Core {
       }
       const messages = this.listDocs<Json>("e2emsgs").filter((x) => x.to === email).slice(0, 60);
       return json({ ok: true, messages });
+    }
+    // v2.1 Community Auth, Profiles, Statuses, Rooms, E2E Chat, Book Relay & Moderation Reports
+    if ((p === "/v1/auth/google" || p === "/v1/auth/email") && req.method === "POST") {
+      const ip = req.headers.get("cf-connecting-ip") ?? "local";
+      if (this.limited("auth:" + ip, 25)) return json({ ok: false, error: "rate_limited" }, 429);
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
+      if (!email.includes("@") || !email.split("@")[1]?.includes(".")) return err(400, "bad_email");
+      const existing = this.getDoc<Json>("cusers", email);
+      const userId = String(existing?.userId ?? body.userId ?? ("STR-" + (parseInt((await sha256hex("SUTOOR-ID:" + email)).slice(0, 8), 16) % 900000 + 100000)));
+      const token = "st21_" + randomToken(24);
+      const rec = {
+        userId,
+        email,
+        displayName: String(body.displayName ?? existing?.displayName ?? email.split("@")[0]).slice(0, 60),
+        provider: String(body.provider ?? (p.endsWith("google") ? "google" : "email")),
+        bio: String(existing?.bio ?? ""),
+        tokenHash: await sha256hex(token),
+        banned: Boolean(existing?.banned ?? false),
+        mutedUntil: Number(existing?.mutedUntil ?? 0),
+        lastSeen: this.now(),
+      };
+      this.writeDoc("cusers", email, rec);
+      this.bump("v21_auth");
+      return json({ ok: true, userId, email, sessionToken: token, banned: rec.banned, serverTime: this.now() });
+    }
+    if (p === "/v1/community/profile" && req.method === "PUT") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const uid = String(body.userId ?? "").slice(0, 32);
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
+      if (u) {
+        this.writeDoc("cusers", u.email, { ...u, displayName: String(body.displayName ?? u.displayName).slice(0, 60), bio: String(body.bio ?? u.bio).slice(0, 200), lastSeen: this.now() });
+      }
+      return json({ ok: true });
+    }
+    if (p === "/v1/community/statuses" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const id = "st_" + randomToken(8);
+      this.writeDoc("cstatuses", id, { id, userId: String(body.userId ?? "").slice(0, 32), authorName: String(body.authorName ?? "").slice(0, 60), text: String(body.text ?? "").slice(0, 260), createdAt: this.now(), expiresAt: this.now() + DAY_MS });
+      return json({ ok: true, id });
+    }
+    if (p === "/v1/community/friends" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const id = "fr_" + randomToken(8);
+      this.writeDoc("cfriends", id, { id, userId: String(body.userId ?? "").slice(0, 32), target: String(body.target ?? "").slice(0, 120), createdAt: this.now() });
+      return json({ ok: true, id });
+    }
+    if (p === "/v1/community/chat/send" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const ct = String(body.ciphertext ?? "");
+      if (!ct.startsWith("STV2:") || ct.length > 750_000) return err(400, "e2e_ciphertext_required");
+      const id = String(body.id ?? "dm_" + randomToken(8)).slice(0, 64);
+      if (body.book && typeof body.book === "object") {
+        const tid = String(body.book.transferId ?? "bk_" + randomToken(8)).slice(0, 64);
+        this.writeDoc("shared_books", tid, { transferId: tid, fileName: String(body.book.fileName ?? "book.epub").slice(0, 120), title: String(body.book.title ?? "").slice(0, 140), author: String(body.book.author ?? "").slice(0, 100), format: String(body.book.format ?? "FILE").slice(0, 12), sizeBytes: Number(body.book.sizeBytes ?? 0), dataB64: String(body.book.dataB64 ?? "").slice(0, 520_000), createdAt: this.now() });
+      }
+      this.writeDoc("cchats", id, { id, fromId: String(body.fromId ?? "").slice(0, 32), toId: String(body.toId ?? "").slice(0, 32), kind: String(body.kind ?? "text").slice(0, 16), ciphertext: ct, createdAt: this.now() });
+      return json({ ok: true, id, delivered: true });
+    }
+    const bookMatch = p.match(/^\/v1\/community\/books\/([\w-]{3,64})$/);
+    if (bookMatch && req.method === "GET") {
+      const bk = this.getDoc<Json>("shared_books", bookMatch[1]);
+      return bk ? json({ ok: true, ...bk }) : err(404, "book_not_found");
+    }
+    const roomMatch = p.match(/^\/v1\/community\/rooms\/([\w-]{2,64})\/messages$/);
+    if (roomMatch && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const id = "rp_" + randomToken(8);
+      this.writeDoc("croom_msgs", id, { id, roomId: roomMatch[1], authorId: String(body.authorId ?? "").slice(0, 32), authorName: String(body.authorName ?? "").slice(0, 60), text: String(body.text ?? "").slice(0, 500), bookTitle: String(body.bookTitle ?? "").slice(0, 120), createdAt: this.now() });
+      return json({ ok: true, id });
+    }
+    if (p === "/v1/community/moderation/report" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const id = "mod_" + randomToken(8);
+      this.writeDoc("mod_reports", id, { id, userId: String(body.userId ?? "").slice(0, 32), category: String(body.category ?? "UNKNOWN").slice(0, 32), reason: String(body.reason ?? "").slice(0, 260), strikeCount: Number(body.strikeCount ?? 1), dHash: String(body.dHash ?? "").slice(0, 32), status: "open", createdAt: this.now() });
+      this.bump("v21_mod_block");
+      return json({ ok: true, id });
     }
     const extra = await publicExtra(this, req, url, p);
     if (extra) return extra;
@@ -597,6 +674,41 @@ export class Core {
       this.writeDoc("e2emsgs", id, msg);
       const a = await this.appendAudit({ actor, action: "v2.message_send", coll: "e2emsgs", docId: id, reason, after: { to, encrypted: true } });
       return json({ ok: true, id, seq: a.seq });
+    }
+    if (p === "/admin/community/overview" && M === "GET") {
+      const members = this.listDocs<Json>("cusers").map(({ tokenHash, ...rest }) => rest);
+      const reports = this.listDocs<Json>("mod_reports");
+      const books = this.listDocs<Json>("shared_books").map(({ dataB64, ...rest }) => rest);
+      const notifs = this.listDocs<Json>("cnotifs").slice(0, 20);
+      return json({ ok: true, membersCount: members.length, members: members.slice(0, 40), openReportsCount: reports.filter((x) => x.status === "open").length, reports: reports.slice(0, 40), sharedBooksCount: books.length, notifications: notifs });
+    }
+    if (p === "/admin/community/moderate" && M === "POST") {
+      const r = needReason(); if (r) return r;
+      const op = String(body.op ?? "ban");
+      const uid = String(body.userId ?? "").trim();
+      const reportId = String(body.reportId ?? "").trim();
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
+      if (u) {
+        const nextU = op === "unban" ? { ...u, banned: false, mutedUntil: 0 }
+          : op === "mute" ? { ...u, mutedUntil: this.now() + DAY_MS }
+          : { ...u, banned: true };
+        this.writeDoc("cusers", u.email, nextU);
+      }
+      if (reportId) {
+        const rep = this.getDoc<Json>("mod_reports", reportId);
+        if (rep) this.writeDoc("mod_reports", reportId, { ...rep, status: "resolved", resolution: op, resolvedAt: this.now() });
+      }
+      const a = await this.appendAudit({ actor, action: "community." + op, coll: "mod_reports", docId: reportId || uid, reason, after: { userId: uid, op } });
+      return json({ ok: true, seq: a.seq });
+    }
+    if (p === "/admin/community/notify" && M === "POST") {
+      const r = needReason(); if (r) return r;
+      const title = String(body.title ?? "").trim().slice(0, 120);
+      const msg = String(body.body ?? "").trim().slice(0, 320);
+      if (!title || !msg) return err(400, "bad_notification");
+      const id = "ntf_" + randomToken(8);
+      const n = { id, target: String(body.target ?? "all").slice(0, 64), title, body: msg, createdAt: this.now() };
+      return json({ ok: true, id, seq: (await this.mutate(actor, "community.notify", "cnotifs", id, n, reason)).seq });
     }
     if (p === "/admin/agents/l10n/run" && M === "POST") return runL10nAgent(this, body);
     if ((m = p.match(/^\/admin\/agents\/(health|release|support|growth)\/run$/)) && M === "POST") return this.runBuiltinAgent(m[1], body);

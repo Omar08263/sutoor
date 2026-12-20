@@ -10,6 +10,8 @@ import app.sutoor.admin.ui.glass.GlassListRow
 data class Tool(val id: String, val ar: String, val en: String, val subAr: String, val subEn: String, val emoji: E3, val feature: Int)
 
 val TOOLS = listOf(
+    Tool("community", "المجتمع والرقابة التلقائية", "Community & Moderation", "مراجعة المخالفات التلقائية، حظر/كتم الأعضاء، وإدارة الغرف", "Review NSFW/abuse strikes, ban/mute members & manage rooms", E3.Locked, 208),
+    Tool("notifications", "الإشعارات الذكية", "Smart Notifications", "إرسال إشعارات فورية لجميع المستخدمين أو لمعرّف STR محدد", "Dispatch smart notifications to all readers or one STR-ID", E3.Bell, 209),
     Tool("team", "الفريق والرتب", "Team & roles", "المالك + 5 رتب ودعوات الأجهزة والصلاحيات", "Owner + 5 roles, device invites & grants", E3.Crown, 201),
     Tool("approvals", "الموافقات الثنائية", "Two-person approvals", "اعتماد أو رفض الإجراءات الحساسة", "Approve or reject sensitive actions", E3.Key, 202),
     Tool("content", "المحتوى اليومي", "Daily content", "اقتباس اليوم والمحتوى المتزامن مع سطور", "Quote of the day synced with Sutoor", E3.Scroll, 203),
@@ -59,6 +61,8 @@ private fun ToolsHub(onOpen: (String?) -> Unit) {
 @Composable
 fun ToolScreen(id: String) {
     when (id) {
+        "community" -> CommunityModerationTool()
+        "notifications" -> SmartNotificationsTool()
         "team" -> TeamRolesTool()
         "approvals" -> ApprovalsTool()
         "content" -> DailyContentTool()

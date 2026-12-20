@@ -107,7 +107,7 @@ class SutoorV2Test {
         assertTrue(bionic[0].boldPrefix.isNotEmpty())
 
         val frame = RsvpEngine.frameOf("سطور.", 300)
-        assertEquals("سطور.", frame.before + frame.pivot + frame.after)
+        assertEquals("سطور.", (frame.before + frame.pivot + frame.after).replace("\u200D", ""))
         assertTrue(frame.delayMs >= 300L) // sentence pause multiplier
 
         val c0 = SrsCard(front = "سؤال", back = "جواب")

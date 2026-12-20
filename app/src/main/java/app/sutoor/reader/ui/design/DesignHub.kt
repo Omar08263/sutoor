@@ -177,7 +177,7 @@ fun ThemesPage(onCustom: () -> Unit) {
     SwatchGrid(AppThemes.free, app.appTheme) { pick(it) }
     GlassSectionTitle(stringResource(R.string.e_section_plus))
     SwatchGrid(AppThemes.plus, app.appTheme) { pick(it) }
-    GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات فاخرة v2.0 ✨" else "Luxury Themes v2.0 ✨")
+    GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات إضافية" else "Additional Themes")
     SwatchGrid(AppThemes.luxuryV2, app.appTheme) { pick(it) }
     DesignGroup(stringResource(R.string.e_accent)) {
         Row(Modifier.fillMaxWidth().horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -54,9 +54,9 @@ import app.sutoor.reader.data.Annotation
 import app.sutoor.reader.data.Collection
 import app.sutoor.reader.reader.TextActions
 import app.sutoor.reader.ui.glass.*
-import app.sutoor.reader.v2.CelebrationsEngine
+import app.sutoor.reader.community.CommunityActivity
+import app.sutoor.reader.community.SmartBannersEngine
 import app.sutoor.reader.v2.IllustratedEmptyBadge
-import app.sutoor.reader.v2.SutoorV2Activity
 import app.sutoor.reader.v2.emptyArtFor
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -154,8 +154,8 @@ fun LibraryScreen(actions: LibraryActions, initialDrawerOpen: Boolean = false) {
         haveRead = { b ->
             val next = !b.haveRead
             scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.repo.setFlag(b.id, "have_read", next) }
-            if (next) CelebrationsEngine.celebrateBookFinished(ctx, b.title, b.id)
-        }, // v2.0: celebrate when a story/book is marked completed!
+            if (next) SmartBannersEngine.show("أنهيت «${b.title}»", "تم تحديث سجل قراءتك — يمكنك تقييم الكتاب أو مشاركته في مجتمع سطور.", "finish")
+        },
         collections = { collectionsFor = listOf(it) },
     ) }
 
@@ -229,8 +229,8 @@ fun LibraryScreen(actions: LibraryActions, initialDrawerOpen: Boolean = false) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = c.textSecondary, strokeWidth = 2.dp)
                         }
                         if (!searching) {
-                            GlassBarIcon(onClick = { ctx.startActivity(SutoorV2Activity.intent(ctx, 0)) }, contentDescription = "مختبر سطور v2.0") {
-                                Icon(Icons.Default.AutoAwesome, null, tint = c.accent)
+                            GlassBarIcon(onClick = { ctx.startActivity(CommunityActivity.intent(ctx, 0)) }, contentDescription = "مجتمع سطور") {
+                                Icon(Icons.Outlined.Forum, null, tint = c.text)
                             }
                             GlassBarIcon(onClick = { searching = true }, contentDescription = stringResource(R.string.search)) { Icon(Icons.Default.Search, null, tint = c.text) }
                         }
@@ -316,9 +316,7 @@ fun LibraryDrawer(current: Section, permanent: Boolean = false, onSelect: (Secti
         drawerEntries.forEach { e -> DrawerRow(e.icon, stringResource(e.label), e.section == current) { onSelect(e.section) } }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = c.separator)
         val drawerCtx = LocalContext.current
-        DrawerRow(Icons.Default.AutoAwesome, "مختبر سطور v2.0 ✨", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 0)) }
-        DrawerRow(Icons.Default.CloudSync, "جوجل والرسائل المشفّرة 🔐", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 1)) }
-        DrawerRow(Icons.Default.Shield, "الدرع الأمني 🛡️", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 2)) }
+        DrawerRow(Icons.Outlined.Forum, "مجتمع سطور", false) { drawerCtx.startActivity(CommunityActivity.intent(drawerCtx, 0)) }
         DrawerRow(Icons.Default.Settings, stringResource(R.string.settings), false, onSettings)
         DrawerRow(Icons.Outlined.FavoriteBorder, stringResource(R.string.support_reader), false, onSupport)
         DrawerRow(Icons.Outlined.Email, stringResource(R.string.send_feedback), false, onFeedback)
@@ -328,13 +326,13 @@ fun LibraryDrawer(current: Section, permanent: Boolean = false, onSelect: (Secti
         PermanentDrawerSheet(modifier = Modifier.width(width), drawerContainerColor = Color.Transparent, drawerShape = RoundedCornerShape(0.dp), windowInsets = WindowInsets(0), drawerTonalElevation = 0.dp) {
             Column(Modifier.fillMaxSize().background(fill)
                 .drawBehind { drawLine(c.separator, androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, 0f), androidx.compose.ui.geometry.Offset(if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 0f else size.width, size.height), 1.dp.toPx()) }
-                .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), content = body)
+                .statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()), content = body)
         }
     } else {
         ModalDrawerSheet(drawerContainerColor = Color.Transparent, drawerShape = RoundedCornerShape(0.dp), windowInsets = WindowInsets(0), drawerTonalElevation = 0.dp) {
             Column(Modifier.fillMaxHeight().width(width)
                 .glass(RoundedCornerShape(topEnd = 0.dp), tint = fill, elevation = 16.dp)
-                .verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), content = body)
+                .statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()), content = body)
         }
     }
 }

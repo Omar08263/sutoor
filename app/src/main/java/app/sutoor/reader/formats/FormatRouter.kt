@@ -48,7 +48,7 @@ object FormatRouter {
                 BookFormat.FB3 -> Fb3.convert(bytes, title)
                 BookFormat.PPTX, BookFormat.XLSX, BookFormat.CSV, BookFormat.ODS, BookFormat.ODP,
                 BookFormat.JSON, BookFormat.XML, BookFormat.YAML, BookFormat.TEX, BookFormat.ORG,
-                BookFormat.SRT, BookFormat.MHTML, BookFormat.CODE, BookFormat.IMG -> UniversalFormats.convert(real, bytes, fileName, title)
+                BookFormat.SRT, BookFormat.MHTML, BookFormat.CODE, BookFormat.IMG, BookFormat.ANY -> UniversalFormats.convert(real, bytes, fileName, title)
                 else -> {
                     val sf = SourceFormat.of(fileName) ?: when (real) {
                         BookFormat.TXT -> SourceFormat.TXT; BookFormat.MD -> SourceFormat.MARKDOWN; BookFormat.HTML -> SourceFormat.HTML

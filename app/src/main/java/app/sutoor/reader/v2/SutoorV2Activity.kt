@@ -144,7 +144,7 @@ private fun SutoorV2HubScreen(
     var tab by remember { mutableIntStateOf(initialTab) }
     var showShowcase by remember { mutableStateOf(false) }
 
-    val tabs = listOf("العبقري ✨", "جوجل ورسائل 🔐", "الدرع الأمني 🛡️", "الإنجازات 🏆", "80+ ميزة ⚡")
+    val tabs = listOf("القراءة والدراسة", "الحساب والمراسلة", "الأمان والتشفير", "الإنجازات", "دليل المزايا")
 
     GlassBackdrop {
         Column(
@@ -193,12 +193,8 @@ private fun SutoorV2HubScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.text)
                     }
                 },
-                title = { Text("مختبر سطور v2.0 Ultra", color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                actions = {
-                    GlassBarIcon(onClick = { showShowcase = true }, contentDescription = "جولة v2.0") {
-                        Icon(Icons.Default.AutoAwesome, null, tint = c.accent)
-                    }
-                },
+                title = { Text("أدوات سطور المتقدمة", color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {},
             )
         }
     }

@@ -19,29 +19,33 @@ enum class BookFormat(val label: String, val color: Long) {
     PPTX("PPTX", 0xFFD35400), XLSX("XLSX", 0xFF1E8449), CSV("CSV", 0xFF27AE60), ODS("ODS", 0xFF148F77),
     ODP("ODP", 0xFFCA6F1E), JSON("JSON", 0xFF2E86C1), XML("XML", 0xFF7D6608), YAML("YAML", 0xFF884EA0),
     TEX("TEX", 0xFF1B4F72), ORG("ORG", 0xFF117A65), SRT("SRT", 0xFF5B2C6F), MHTML("MHTML", 0xFFAF601A),
-    CODE("CODE", 0xFF34495E), IMG("IMG", 0xFF9B59B6);
+    CODE("CODE", 0xFF34495E), IMG("IMG", 0xFF9B59B6), ANY("FILE", 0xFF546E7A);
 
     companion object {
         fun of(name: String): BookFormat? {
             val n = name.lowercase()
             if (n.endsWith(".fb2.zip") || n.endsWith(".fbz")) return FB2
             return when (n.substringAfterLast('.', "")) {
-                "epub" -> EPUB; "pdf" -> PDF; "cbz" -> CBZ; "txt", "text", "log", "rst", "adoc", "asciidoc" -> TXT
-                "md", "markdown" -> MD; "html", "htm", "xhtml" -> HTML; "fb2" -> FB2; "docx" -> DOCX; "odt" -> ODT
-                "mobi", "prc" -> MOBI; "azw3", "azw" -> AZW3; "djvu", "djv" -> DJVU; "rtf" -> RTF; "doc" -> DOC
+                "epub" -> EPUB; "pdf" -> PDF; "cbz" -> CBZ; "txt", "text", "log", "rst", "adoc", "asciidoc", "nfo", "readme", "wiki" -> TXT
+                "md", "markdown", "mdx" -> MD; "html", "htm", "xhtml", "xht" -> HTML; "fb2" -> FB2; "docx" -> DOCX; "odt" -> ODT
+                "mobi", "prc" -> MOBI; "azw3", "azw", "kf8", "kfx" -> AZW3; "djvu", "djv" -> DJVU; "rtf" -> RTF; "doc" -> DOC
                 "chm" -> CHM; "cbr" -> CBR; "cb7" -> CB7; "fb3" -> FB3 // [track-a]
-                "pptx" -> PPTX; "xlsx" -> XLSX; "csv", "tsv" -> CSV; "ods" -> ODS; "odp" -> ODP
-                "json", "jsonl" -> JSON; "xml", "opml", "svg" -> XML; "yaml", "yml", "toml", "ini" -> YAML
-                "tex", "latex" -> TEX; "org" -> ORG; "srt", "vtt", "sub" -> SRT; "mht", "mhtml", "eml" -> MHTML
-                "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "c", "cpp", "h", "hpp", "rs", "go", "sh", "sql", "css", "php", "rb", "swift", "dart" -> CODE
-                "png", "jpg", "jpeg", "webp", "gif", "bmp" -> IMG
+                "pptx", "ppsx" -> PPTX; "xlsx", "xlsm" -> XLSX; "csv", "tsv" -> CSV; "ods" -> ODS; "odp" -> ODP
+                "json", "jsonl", "geojson", "har" -> JSON; "xml", "opml", "svg", "rss", "atom", "plist", "xsl", "xsd" -> XML
+                "yaml", "yml", "toml", "ini", "cfg", "conf", "properties", "env" -> YAML
+                "tex", "latex", "ltx", "bib", "ris", "enw" -> TEX; "org" -> ORG; "srt", "vtt", "sub", "ass", "ssa", "lrc" -> SRT
+                "mht", "mhtml", "eml", "ics", "vcf" -> MHTML
+                "kt", "kts", "java", "py", "js", "ts", "tsx", "jsx", "c", "cpp", "cc", "h", "hpp", "cs", "rs", "go",
+                "sh", "bash", "zsh", "ps1", "bat", "sql", "css", "scss", "less", "php", "rb", "swift", "dart", "r",
+                "lua", "pl", "scala", "groovy", "gradle", "vue", "svelte", "graphql", "proto", "diff", "patch", "pgn", "gcode" -> CODE
+                "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "avif", "tif", "tiff" -> IMG
                 else -> null
             }
         }
-        /** Formats readable in this build. Others are listed in the library but flagged "coming soon". */
+        /** Formats readable in this build (60+ extensions + universal fallback ANY). */
         val readable = setOf(EPUB, PDF, CBZ, TXT, MD, HTML, FB2, DOCX, ODT,
             MOBI, AZW3, RTF, DOC, CHM, CBR, CB7, FB3,
-            PPTX, XLSX, CSV, ODS, ODP, JSON, XML, YAML, TEX, ORG, SRT, MHTML, CODE, IMG)
+            PPTX, XLSX, CSV, ODS, ODP, JSON, XML, YAML, TEX, ORG, SRT, MHTML, CODE, IMG, ANY)
     }
 }
 

@@ -119,7 +119,7 @@ class Library(private val context: Context, private val repo: Repo, private val 
             if (uri.scheme == "content") context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst()) { c.getString(0)?.let { name = it }; if (!c.isNull(1)) size = c.getLong(1) }
             } else if (uri.scheme == "file") size = File(uri.path!!).length()
-            val fmt = BookFormat.of(name) ?: guessFromMime(context.contentResolver.getType(uri))?.also { name += "." + it.name.lowercase() } ?: return@runCatching null
+            val fmt = BookFormat.of(name) ?: guessFromMime(context.contentResolver.getType(uri))?.also { name += "." + it.name.lowercase() } ?: BookFormat.ANY
             if (size < 0) size = context.contentResolver.openInputStream(uri)?.use { it.skip(Long.MAX_VALUE) } ?: 0
             val key = keyOfUri(uri, size)
             val id = repo.upsert(key, uri.toString(), name, fmt, size, null)

@@ -113,6 +113,10 @@ fun SettingsScreen(onClose: () -> Unit) {
                     Text(t("فتح بالبصمة (قوية)", "Unlock with strong biometrics"), style = Glass.type.callout, modifier = Modifier.weight(1f))
                     GlassToggle(s.biometric, { s.setBiometricOn(it) })
                 }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t("منع لقطات وتسجيل الشاشة (FLAG_SECURE)", "Block screenshots & screen recording"), style = Glass.type.callout, modifier = Modifier.weight(1f))
+                    GlassToggle(s.screenShield, { s.saveScreenShield(it) })
+                }
                 Text(t("يُقفل التطبيق تلقائيًا عند الخروج منه، ولا يسمح بلقطات الشاشة. الإجراءات الحساسة تطلب تأكيدًا كل 5 دقائق.", "Auto-locks when you leave, blocks screenshots; sensitive actions re-confirm every 5 minutes."), style = Glass.type.caption, color = Glass.colors.textTertiary)
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { SmallButton(t("اقفل الآن", "Lock now")) { s.lock() } }
             }

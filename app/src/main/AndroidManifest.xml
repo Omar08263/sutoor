@@ -176,6 +176,7 @@
         <activity android:name=".ui.SettingsActivity" android:exported="false"/>
         <activity android:name=".ui.AboutDocActivity" android:exported="false"/>
         <activity android:name=".v2.SutoorV2Activity" android:exported="false"/>
+        <activity android:name=".community.CommunityActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <!-- [track-a] library tools, sync/backup and privacy screens -->
         <activity android:name=".library.ui.TrackAActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <!-- [track-d] listening / AI / stats hub, read-aloud + audiobook services, home-screen widgets -->

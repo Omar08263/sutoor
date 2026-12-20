@@ -123,7 +123,7 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadow = Paint().apply { color = 0x22000000 }
-    private val placeholder = Paint().apply { color = 0xFFF2F2F2.toInt() }
+    private val placeholder = Paint().apply { color = 0xFFFAF6EE.toInt() }
     private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     private val scroller = OverScroller(context)

@@ -412,10 +412,144 @@ fun CelebrationsStudioTool() {
                 val tSave = t("نشر احتفال حي لسطور", "Publish live celebration")
                 Panel(t("شريط الاحتفالات والمناسبات", "Live celebration campaign"), E3.PartyPopper) {
                     GlassField(banner, { banner = it.take(240) }, t("رسالة الاحتفال / التحدي", "Celebration / milestone message"), singleLine = false, minHeight = 72)
-                    SmallButton(t("نشر الاحتفال 🎉", "Publish celebration 🎉"), prominent = true, enabled = banner.isNotBlank()) {
+                    SmallButton(t("نشر الاحتفال", "Publish celebration"), prominent = true, enabled = banner.isNotBlank()) {
                         val next = JSONObject(pol.toString()).put("celebrationBannerAr", banner.trim())
                         s.change(tSave, banner.take(40)) { r, at ->
                             s.backend.call("PUT", "/admin/v2/policy", JSONObject().put("policy", next), r, at); null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #208 Community & Automated Moderation Queue
+@Composable
+fun CommunityModerationTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/community/overview") }
+    val tMod = t("إجراء رقابة فوري", "Moderation action")
+    ScreenList {
+        item {
+            Note(t(
+                "لوحة الرقابة التلقائية: تعرض المخالفات المرصودة تلقائياً من نموذج فحص الصور والفيديوهات والنصوص على أجهزة المستخدمين، مع صلاحية الحظر أو الكتم أو رفع الحظر فوراً.",
+                "Automated Safety Moderation: displays strikes detected on-device for explicit media or abusive text, with instant ban, mute, or unban controls.",
+            ))
+        }
+        item {
+            LoadView(load) { j ->
+                val members = j.optJSONArray("members").objects()
+                val reports = j.optJSONArray("reports").objects()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Panel(t("ملخص مجتمع سطور", "Sutoor Community summary"), E3.Cloud) {
+                        KeyValue(t("الأعضاء المسجلون (STR-ID)", "Registered readers (STR-ID)"), j.optInt("membersCount").toString())
+                        KeyValue(t("مخالفات مفتوحة للمراجعة", "Open moderation reports"), j.optInt("openReportsCount").toString())
+                        KeyValue(t("الكتب المتبادلة عبر السيرفر", "Books shared via server"), j.optInt("sharedBooksCount").toString())
+                    }
+                    SectionTitle(t("سجل المخالفات التلقائية", "Automated safety strikes"), E3.Warning)
+                    if (reports.isEmpty()) {
+                        Panel(t("لا توجد مخالفات مفتوحة", "No open violations"), E3.CheckMark) {
+                            Note(t("جميع الوسائط والنصوص سليمة.", "All media and text pass safety checks."))
+                        }
+                    }
+                    reports.forEach { rep ->
+                        val rid = rep.optString("id")
+                        val uid = rep.optString("userId")
+                        val st = rep.optString("status", "open")
+                        Panel(
+                            title = "$uid · ${rep.optString("category")}",
+                            emoji = if (st == "open") E3.Warning else E3.CheckMark,
+                            trailing = { Pill(st, statusColor(if (st == "open") "block" else "ok")) },
+                        ) {
+                            KeyValue(t("السبب", "Reason"), rep.str("reason"))
+                            KeyValue(t("عدد المخالفات", "Strike count"), rep.optInt("strikeCount", 1).toString())
+                            if (rep.str("dHash").isNotBlank()) KeyValue("dHash", rep.str("dHash"))
+                            if (st == "open") {
+                                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SmallButton(t("حظر دائم", "Ban"), prominent = true) {
+                                        s.change(tMod, "ban $uid") { r, at ->
+                                            s.backend.call("POST", "/admin/community/moderate", JSONObject().put("userId", uid).put("reportId", rid).put("op", "ban"), r, at); null
+                                        }
+                                    }
+                                    SmallButton(t("كتم 24 ساعة", "Mute 24h")) {
+                                        s.change(tMod, "mute $uid") { r, at ->
+                                            s.backend.call("POST", "/admin/community/moderate", JSONObject().put("userId", uid).put("reportId", rid).put("op", "mute"), r, at); null
+                                        }
+                                    }
+                                    SmallButton(t("رفع الحظر", "Unban")) {
+                                        s.change(tMod, "unban $uid") { r, at ->
+                                            s.backend.call("POST", "/admin/community/moderate", JSONObject().put("userId", uid).put("reportId", rid).put("op", "unban"), r, at); null
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (members.isNotEmpty()) {
+                        SectionTitle(t("أعضاء المجتمع", "Community members"), E3.Crown)
+                        members.take(15).forEach { m ->
+                            val uid = m.optString("userId")
+                            val banned = m.optBoolean("banned")
+                            GlassListRow(
+                                title = m.str("displayName").ifEmpty { uid } + " ($uid)",
+                                subtitle = m.str("email") + if (banned) t(" · محظور", " · banned") else t(" · نشط", " · active"),
+                                emoji = if (banned) E3.CrossMark else E3.CheckMark,
+                                trailing = {
+                                    SmallButton(if (banned) t("فك الحظر", "Unban") else t("حظر", "Ban")) {
+                                        val op = if (banned) "unban" else "ban"
+                                        s.change(tMod, "$op $uid") { r, at ->
+                                            s.backend.call("POST", "/admin/community/moderate", JSONObject().put("userId", uid).put("op", op), r, at); null
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #209 Smart Notifications Dispatcher
+@Composable
+fun SmartNotificationsTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/community/overview") }
+    var target by remember { mutableStateOf("all") }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    val tSend = t("إرسال إشعار ذكي", "Send smart notification")
+    ScreenList {
+        item {
+            Note(t(
+                "أرسل إشعاراً ذكياً فورياً لجميع مستخدمي سطور أو لمستخدم محدد عبر معرّفه (STR-XXXXXX).",
+                "Send an instant smart notification to all Sutoor readers or a specific user by STR-ID.",
+            ))
+        }
+        item {
+            Panel(t("إنشاء إشعار جديد", "Compose notification"), E3.Bell) {
+                GlassField(target, { target = it.trim().take(64) }, t("المستهدف (all للجميع أو STR-100201)", "Target (all or STR-100201)"))
+                GlassField(title, { title = it.take(100) }, t("عنوان الإشعار", "Notification title"))
+                GlassField(body, { body = it.take(280) }, t("محتوى الإشعار", "Notification message"), singleLine = false, minHeight = 72)
+                SmallButton(t("إرسال الإشعار الآن", "Dispatch notification"), prominent = true, enabled = title.isNotBlank() && body.isNotBlank()) {
+                    s.change(tSend, "$target: ${title.take(30)}") { r, at ->
+                        s.backend.call("POST", "/admin/community/notify", JSONObject().put("target", target.ifEmpty { "all" }).put("title", title.trim()).put("body", body.trim()), r, at)
+                        title = ""; body = ""
+                        t2(s, "تم إرسال الإشعار بنجاح ✓", "Notification sent ✓")
+                    }
+                }
+            }
+        }
+        item {
+            LoadView(load) { j ->
+                val notifs = j.optJSONArray("notifications").objects()
+                if (notifs.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle(t("آخر الإشعارات المرسلة", "Recent dispatched notifications"), E3.InboxTray)
+                        notifs.forEach { n ->
+                            GlassListRow(n.str("title"), subtitle = "${n.str("target")} · ${n.str("body")}", emoji = E3.Bell)
                         }
                     }
                 }

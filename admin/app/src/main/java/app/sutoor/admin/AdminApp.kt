@@ -51,6 +51,8 @@ class AdminState(ctx: Context) {
         private set
     var adminGoogleEmail by mutableStateOf(prefs.getString("google_email", "") ?: "")
         private set
+    var screenShield by mutableStateOf(prefs.getBoolean("screen_shield", !BuildConfig.DEBUG))
+        private set
     /** Forced demo even when a backend is configured (e.g. it is down). */
     var forceDemo by mutableStateOf(false)
 
@@ -71,6 +73,7 @@ class AdminState(ctx: Context) {
     fun setDarkMode(d: Boolean) { dark = d; prefs.edit().putBoolean("dark", d).apply() }
     fun setBiometricOn(b: Boolean) { biometric = b; prefs.edit().putBoolean("bio", b).apply() }
     fun saveGoogleEmail(email: String) { adminGoogleEmail = email.trim().lowercase(); prefs.edit().putString("google_email", adminGoogleEmail).apply() }
+    fun saveScreenShield(on: Boolean) { screenShield = on; prefs.edit().putBoolean("screen_shield", on).apply() }
 
     fun unlocked() { locked = false; lastAuthAt = System.currentTimeMillis() }
     fun lock() { locked = true; pending = null; reauthRequest = null }

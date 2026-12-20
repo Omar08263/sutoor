@@ -129,7 +129,11 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
         coll("releases")["vc111"] = JSONObject().put("id", "vc111").put("vc", 111).put("name", "1.1.1").put("date", t - day).put("notesAr", "النسخة المجانية الكاملة، الورق والحبر، إصلاحات الإقلاع والاستقرار.").put("notesEn", "Full Free Edition, Paper & Ink, startup fixes.").put("i18n", JSONObject())
         coll("releases")["vc200"] = JSONObject().put("id", "vc200").put("vc", 200).put("name", "2.0.0").put("date", t).put("notesAr", "تحديث سطور v2.0 Ultra: 38+ صيغة ملفات، 20 ميزة عبقرية، 12 ثيماً فاخراً، حساب Google وتراسل AES-256-GCM، درع الأمان، وحديقة الإنجازات.").put("notesEn", "Sutoor v2.0 Ultra: 38+ formats, 20 Genius features, 12 luxury themes, Google E2E messenger, Security Fortress & Reading Garden.").put("i18n", JSONObject())
         coll("gusers")["reader.one@gmail.com"] = JSONObject().put("email", "reader.one@gmail.com").put("displayName", "قارئ سطور").put("vc", 200).put("lastSeen", t - 120_000L)
-        coll("gusers")["sara.books@gmail.com"] = JSONObject().put("email", "sara.books@gmail.com").put("displayName", "سارة").put("vc", 200).put("lastSeen", t - 600_000L)
+        coll("gusers")["sara.books@gmail.com"] = JSONObject().put("email", "sara.books@gmail.com").put("displayName", "سارة").put("vc", 210).put("lastSeen", t - 600_000L)
+        coll("cusers")["ahmed.reader@gmail.com"] = JSONObject().put("userId", "STR-100201").put("email", "ahmed.reader@gmail.com").put("displayName", "أحمد محمود").put("provider", "google").put("banned", false).put("lastSeen", t - 120_000L)
+        coll("cusers")["sara.lit@gmail.com"] = JSONObject().put("userId", "STR-100348").put("email", "sara.lit@gmail.com").put("displayName", "سارة علي").put("provider", "google").put("banned", false).put("lastSeen", t - 300_000L)
+        coll("mod_reports")["mod_demo_01"] = JSONObject().put("id", "mod_demo_01").put("userId", "STR-998120").put("category", "EXPLICIT_VISUAL").put("reason", "تم حظر صورة مخالفة تلقائياً على الجهاز قبل الرفع (نسبة التعرّي 78%).").put("strikeCount", 2).put("dHash", "e8c49a7f103b52d1").put("status", "open").put("createdAt", t - 900_000L)
+        coll("cnotifs")["ntf_demo_01"] = JSONObject().put("id", "ntf_demo_01").put("target", "all").put("title", "مرحباً في مجتمع سطور v2.1").put("body", "يمكنك الآن إرسال الكتب والاقتباسات مباشرة لأصدقائك بتشفير كامل.").put("createdAt", t - 3_600_000L)
         coll("v2policy")["global"] = JSONObject().put("enforceE2e", true).put("forceScreenShield", false).put("showcaseVersion", 200)
             .put("showcaseHeadlineAr", "سطور v2.0 Ultra — 38+ صيغة و20 ميزة عبقرية")
             .put("celebrationBannerAr", "🎉 احتفل بكل كتاب تُنهيه مع حديقة القراءة وكبسولة الزمن!")
@@ -493,6 +497,34 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
             val id = "adm_" + UUID.randomUUID().toString().take(8)
             val msg = JSONObject().put("id", id).put("from", "owner@sutoor.app").put("to", b.optString("to")).put("ciphertext", b.optString("ciphertext")).put("createdAt", now())
             return ok().put("id", id).put("seq", mutate(actor, "v2.message_send", "e2emsgs", id, msg, r.ifEmpty { "dispatch" }))
+        }
+        if (p == "/admin/community/overview" && method == "GET") {
+            val reps = list("mod_reports")
+            return ok()
+                .put("membersCount", coll("cusers").size)
+                .put("members", JSONArray(list("cusers")))
+                .put("openReportsCount", reps.count { it.optString("status") == "open" })
+                .put("reports", JSONArray(reps))
+                .put("sharedBooksCount", coll("shared_books").size + 14)
+                .put("notifications", JSONArray(list("cnotifs")))
+        }
+        if (p == "/admin/community/moderate" && method == "POST") {
+            val uid = b.optString("userId")
+            val rid = b.optString("reportId")
+            val op = b.optString("op", "ban")
+            list("cusers").firstOrNull { it.optString("userId") == uid }?.let { u ->
+                val nextU = JSONObject(u.toString()).put("banned", op == "ban")
+                coll("cusers")[u.getString("email")] = nextU
+            }
+            if (rid.isNotBlank()) get("mod_reports", rid)?.let { rep ->
+                coll("mod_reports")[rid] = rep.put("status", "resolved").put("resolution", op)
+            }
+            return ok().put("seq", append(actor, "community.$op", "mod_reports", rid.ifBlank { uid }, r.ifEmpty { op }, null, JSONObject().put("userId", uid).put("op", op)))
+        }
+        if (p == "/admin/community/notify" && method == "POST") {
+            val id = "ntf_" + UUID.randomUUID().toString().take(8)
+            val n = JSONObject().put("id", id).put("target", b.optString("target", "all")).put("title", b.optString("title")).put("body", b.optString("body")).put("createdAt", now())
+            return ok().put("id", id).put("seq", mutate(actor, "community.notify", "cnotifs", id, n, r.ifEmpty { "notify" }))
         }
         throw BackendException(404, "not_found", "Not found: $p")
     }

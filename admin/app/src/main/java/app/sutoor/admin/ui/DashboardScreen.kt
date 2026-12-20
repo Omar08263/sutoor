@@ -51,10 +51,10 @@ private fun DashboardBody(d: JSONObject, onOpenTab: (Int) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Emoji3D(E3.Sparkles, 28.dp); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t("متزامن مع سطور v2.0.0 Ultra", "Synced with Sutoor v2.0.0 Ultra"), style = Glass.type.headline)
-                    Text(t("38+ صيغ · 20 ميزة عبقرية · Google + E2E · درع الأمان · V2-1 RBAC", "38+ formats · 20 Genius tools · Google + E2E · Security Fortress · V2-1 RBAC"), style = Glass.type.caption, color = Glass.colors.textSecondary)
+                    Text(t("متزامن مع سطور v2.1.0", "Synced with Sutoor v2.1.0"), style = Glass.type.headline)
+                    Text(t("المجتمع والرقابة التلقائية · 60+ صيغة · Google + E2E · V2-1 RBAC", "Community & Auto-Moderation · 60+ formats · Google + E2E · V2-1 RBAC"), style = Glass.type.caption, color = Glass.colors.textSecondary)
                 }
-                Pill("v2.0.0", Glass.colors.accent)
+                Pill("v2.1.0", Glass.colors.accent)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
