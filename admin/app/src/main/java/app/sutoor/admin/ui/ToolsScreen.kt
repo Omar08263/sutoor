@@ -13,6 +13,10 @@ val TOOLS = listOf(
     Tool("team", "الفريق والرتب", "Team & roles", "المالك + 5 رتب ودعوات الأجهزة والصلاحيات", "Owner + 5 roles, device invites & grants", E3.Crown, 201),
     Tool("approvals", "الموافقات الثنائية", "Two-person approvals", "اعتماد أو رفض الإجراءات الحساسة", "Approve or reject sensitive actions", E3.Key, 202),
     Tool("content", "المحتوى اليومي", "Daily content", "اقتباس اليوم والمحتوى المتزامن مع سطور", "Quote of the day synced with Sutoor", E3.Scroll, 203),
+    Tool("showcase", "جولة الجديد v2.0", "v2.0 Showcase", "تحكم بشاشة البداية المصوّرة ومحتوى التحديث", "Manage illustrated v2.0 welcome slides", E3.Sparkles, 204),
+    Tool("security", "حصن الأمان والدرع", "Security Fortress", "سياسات التشفير AES-256 وفرض درع الشاشة", "E2E enforcement, screen shield & integrity", E3.Locked, 205),
+    Tool("messenger", "حسابات Google والتراسل", "Google & E2E Relay", "مراقبة الحسابات وإرسال رسالة رسمية مشفّرة", "Connected Google accounts & E2E relay", E3.Cloud, 206),
+    Tool("celebrations", "استوديو الاحتفالات", "Celebrations Studio", "دفع احتفالات وحِكم وأوسمة مباشرة لسطور", "Push live milestones & wisdom to Sutoor", E3.PartyPopper, 207),
     Tool("overrides", "استثناءات المفاتيح", "Flag overrides", "أوقف ميزة لإصدار أو فئة فقط", "Turn a feature off for one version or tier", E3.Label, 162),
     Tool("crashes", "تحليل الأعطال", "Crash analysis", "الصيغة × الإصدار × أندرويد × الطراز", "Format × version × Android × model", E3.Magnifier, 180),
     Tool("experiments", "تجارب A/B", "A/B experiments", "نِسب وإيقاف تلقائي عند الأخطاء", "Splits with auto-stop on errors", E3.Bullseye, 183),
@@ -58,6 +62,10 @@ fun ToolScreen(id: String) {
         "team" -> TeamRolesTool()
         "approvals" -> ApprovalsTool()
         "content" -> DailyContentTool()
+        "showcase" -> ShowcaseTool()
+        "security" -> SecurityFortressTool()
+        "messenger" -> MessengerRelayTool()
+        "celebrations" -> CelebrationsStudioTool()
         "overrides" -> OverridesTool()
         "crashes" -> CrashesTool()
         "experiments" -> ExperimentsTool()

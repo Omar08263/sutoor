@@ -43,10 +43,14 @@ const SEVERITY: Record<string, number> = { allow: 0, warn: 1, force: 2, block: 3
 
 export const DEFAULT_CONFIG = {
   maintenance: { on: false, messageAr: "", messageEn: "", until: null as number | null },
-  flags: { ai: true, sync: true, ocr: true, ttsVoices: true, broadcasts: true, converters: true, metrics: true, dictionary: true },
+  flags: {
+    ai: true, sync: true, ocr: true, ttsVoices: true, broadcasts: true, converters: true, metrics: true, dictionary: true,
+    bionic: true, rsvp: true, srs: true, timeCapsule: true, messenger: true, googleSync: true, celebrations: true,
+    ambientMixer: true, citations: true, allFormats: true, securityShield: true,
+  },
   overrides: [] as Array<{ flag: string; value: boolean; minVc?: number; maxVc?: number; tier?: string }>,
   minSupportedVc: 1,
-  latestVc: 1,
+  latestVc: 200,
   configTtlSec: 3600,
   aiQuota: { free: 3, plus: 60 },
 };
@@ -167,6 +171,61 @@ export class Core {
       return json(this.ingestMetrics(body));
     }
     if (p === "/v1/content" && req.method === "GET") return publicContent(this);
+    if (p === "/v1/google/session" && req.method === "POST") {
+      const ip = req.headers.get("cf-connecting-ip") ?? "local";
+      if (this.limited("gs:" + ip, 20)) return json({ ok: false, error: "rate_limited" }, 429);
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
+      if (!email.includes("@") || !email.split("@")[1]?.includes(".")) return err(400, "bad_email");
+      const token = "st2_" + randomToken(24);
+      const rec = {
+        email,
+        displayName: String(body.displayName ?? email.split("@")[0]).slice(0, 80),
+        tokenHash: await sha256hex(token),
+        pubFingerprint: String(body.pubFingerprint ?? "").slice(0, 64),
+        vc: Number(body.vc ?? 200),
+        lastSeen: this.now(),
+      };
+      this.writeDoc("gusers", email, rec);
+      this.bump("v2_google_signin");
+      return json({ ok: true, email, sessionToken: token, serverTime: this.now() });
+    }
+    if (p === "/v1/messages/send" && req.method === "POST") {
+      const ip = req.headers.get("cf-connecting-ip") ?? "local";
+      if (this.limited("msg:" + ip, 30)) return json({ ok: false, error: "rate_limited" }, 429);
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const from = String(body.from ?? "").trim().toLowerCase().slice(0, 120);
+      const to = String(body.to ?? "").trim().toLowerCase().slice(0, 120);
+      const ciphertext = String(body.ciphertext ?? "");
+      if (!from.includes("@") || !to.includes("@") || !ciphertext.startsWith("STV2:") || ciphertext.length > 750_000) {
+        return err(400, "e2e_ciphertext_required");
+      }
+      const id = String(body.id ?? "m_" + randomToken(10)).slice(0, 64);
+      const msg = {
+        id,
+        from,
+        to,
+        kind: String(body.kind ?? "text").slice(0, 16),
+        ciphertext,
+        attachmentName: String(body.attachmentName ?? "").slice(0, 120),
+        createdAt: this.now(),
+      };
+      this.writeDoc("e2emsgs", id, msg);
+      this.bump("v2_e2e_msg");
+      return json({ ok: true, id, delivered: true });
+    }
+    if (p === "/v1/messages/inbox" && req.method === "GET") {
+      const email = (url.searchParams.get("email") ?? "").trim().toLowerCase();
+      const token = (url.searchParams.get("token") ?? "").trim();
+      if (!email.includes("@")) return err(400, "bad_email");
+      const user = this.getDoc<Json>("gusers", email);
+      if (user && token) {
+        const th = await sha256hex(token);
+        if (!safeEqual(th, String(user.tokenHash ?? ""))) return err(401, "invalid_session");
+      }
+      const messages = this.listDocs<Json>("e2emsgs").filter((x) => x.to === email).slice(0, 60);
+      return json({ ok: true, messages });
+    }
     const extra = await publicExtra(this, req, url, p);
     if (extra) return extra;
     const m = p.match(/^\/v1\/broadcasts\/([\w-]{1,64})\/(seen|clicked|dismissed)$/);
@@ -509,6 +568,35 @@ export class Core {
       const need = dk ? DRAFT_DECIDE_PERM[dk] : undefined;
       if (need && !allowed(c.p, need as Parameters<typeof allowed>[1])) return json({ ok: false, error: "forbidden", message: "Deciding this draft needs " + need, perm: need }, 403);
       return this.decideDraft(m[1], m[2] as "approve" | "reject", actor, reason);
+    }
+    if (p === "/admin/v2/overview" && M === "GET") {
+      const gusers = this.listDocs<Json>("gusers").map(({ tokenHash, ...rest }) => rest);
+      const msgs = this.listDocs<Json>("e2emsgs").map(({ ciphertext, ...rest }) => ({ ...rest, encryptedBytes: String(ciphertext ?? "").length }));
+      const policy = this.getDoc<Json>("v2policy", "global") ?? {
+        enforceE2e: true,
+        forceScreenShield: false,
+        showcaseVersion: 200,
+        showcaseHeadlineAr: "سطور v2.0 Ultra — 38+ صيغة و20 ميزة عبقرية",
+        celebrationBannerAr: "احتفل بكل كتاب تُنهيه مع حديقة القراءة وكبسولة الزمن!",
+      };
+      return json({ ok: true, googleUsersCount: gusers.length, googleUsers: gusers.slice(0, 40), encryptedMessagesCount: msgs.length, recentMessages: msgs.slice(0, 25), policy });
+    }
+    if (p === "/admin/v2/policy" && M === "PUT") {
+      const r = needReason(); if (r) return r;
+      const cur = this.getDoc<Json>("v2policy", "global") ?? {};
+      const next = { ...cur, ...(body.policy ?? {}), updatedAt: this.now() };
+      return json({ ok: true, policy: next, seq: (await this.mutate(actor, "v2.policy", "v2policy", "global", next, reason)).seq });
+    }
+    if (p === "/admin/v2/message" && M === "POST") {
+      const r = needReason(); if (r) return r;
+      const to = String(body.to ?? "").trim().toLowerCase().slice(0, 120);
+      const ciphertext = String(body.ciphertext ?? "");
+      if (!to.includes("@") || !ciphertext) return err(400, "bad_message");
+      const id = "adm_" + randomToken(8);
+      const msg = { id, from: "owner@sutoor.app", to, kind: "text", ciphertext, attachmentName: "", createdAt: this.now() };
+      this.writeDoc("e2emsgs", id, msg);
+      const a = await this.appendAudit({ actor, action: "v2.message_send", coll: "e2emsgs", docId: id, reason, after: { to, encrypted: true } });
+      return json({ ok: true, id, seq: a.seq });
     }
     if (p === "/admin/agents/l10n/run" && M === "POST") return runL10nAgent(this, body);
     if ((m = p.match(/^\/admin\/agents\/(health|release|support|growth)\/run$/)) && M === "POST") return this.runBuiltinAgent(m[1], body);

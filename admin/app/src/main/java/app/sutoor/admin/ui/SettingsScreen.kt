@@ -41,6 +41,23 @@ fun SettingsScreen(onClose: () -> Unit) {
     val needHttps = t("الرابط يجب أن يبدأ بـ https://", "URL must start with https://")
     ScreenList {
         item {
+            var gEmail by remember(s.adminGoogleEmail) { mutableStateOf(s.adminGoogleEmail) }
+            Panel(t("تسجيل الدخول بحساب Google للمشرف", "Admin Google Sign-In"), E3.Crown) {
+                Text(t("اربط بريد Google الخاص بالمالك لتوثيق الجلسات والرسائل الرسمية عبر سيرفر سطور المباشر.", "Link the owner's Google account to authenticate admin sessions and official dispatches on the live Sutoor server."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
+                GlassField(gEmail, { gEmail = it.trim() }, "owner@gmail.com")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    SmallButton(t("حفظ حساب Google ✓", "Link Google ✓"), prominent = true, enabled = gEmail.contains('@')) {
+                        s.setAdminGoogleEmail(gEmail)
+                        status = "Google ✓ $gEmail"
+                    }
+                    if (s.adminGoogleEmail.isNotEmpty()) SmallButton(t("فصل", "Unlink")) {
+                        s.setAdminGoogleEmail(""); gEmail = ""
+                    }
+                }
+                if (s.adminGoogleEmail.isNotEmpty()) KeyValue(t("الحساب المتصل", "Connected account"), s.adminGoogleEmail)
+            }
+        }
+        item {
             Panel(t("الخادم", "Backend"), E3.Cloud) {
                 Text(t("اتركه فارغًا للعمل في الوضع التجريبي بدون خادم.", "Leave empty to use the offline demo mode."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
                 GlassField(url, { url = it.trim() }, "https://sutoor-control.sutoor.workers.dev")

@@ -55,6 +55,7 @@ class SutoorPdfFragment(
     }
 
     lateinit var pageView: PdfPageView; private set
+    private var configured = false
     private val inputListeners = mutableListOf<InputListener>()
     private val decoListeners = HashMap<String, MutableList<DecorableNavigator.Listener>>()
     private val groups = LinkedHashMap<String, List<Decoration>>()
@@ -104,7 +105,11 @@ class SutoorPdfFragment(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         applyConfig()
-        pageView.post { pageView.goToPage(initialPage, false); _locator.value = locatorFor(pageView.currentPhysicalPage()) }
+        pageView.post {
+            pageView.goToPage(initialPage, false)
+            pageView.invalidate()
+            _locator.value = locatorFor(pageView.currentPhysicalPage())
+        }
         callbacks.onViewReady(pageView)
     }
 
@@ -112,7 +117,10 @@ class SutoorPdfFragment(
     fun applyConfig() {
         if (!::pageView.isInitialized) return
         val c = callbacks.config()
-        if (c != pageView.config) pageView.setup(c)
+        if (!configured || c != pageView.config) {
+            configured = true
+            pageView.setup(c)
+        }
         _overflow.value = Ov(if (c.rtl) ReadingProgression.RTL else ReadingProgression.LTR, c.vertical)
     }
 

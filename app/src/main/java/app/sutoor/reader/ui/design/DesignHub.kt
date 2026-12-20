@@ -177,6 +177,8 @@ fun ThemesPage(onCustom: () -> Unit) {
     SwatchGrid(AppThemes.free, app.appTheme) { pick(it) }
     GlassSectionTitle(stringResource(R.string.e_section_plus))
     SwatchGrid(AppThemes.plus, app.appTheme) { pick(it) }
+    GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات فاخرة v2.0 ✨" else "Luxury Themes v2.0 ✨")
+    SwatchGrid(AppThemes.luxuryV2, app.appTheme) { pick(it) }
     DesignGroup(stringResource(R.string.e_accent)) {
         Row(Modifier.fillMaxWidth().horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AccentDot(null, d.accent == Accents.AUTO) { design.update { it.copy(accent = Accents.AUTO) } }
@@ -300,6 +302,8 @@ private fun turnName(s: PageTurnStyle) = when (s) {
 
 // ------------------------------------------------------------------------------------------------ names
 
-@Composable fun themeName(spec: AppThemeSpec): String = if (spec.kind == ThemeKind.CUSTOM) spec.nameAr else stringResource(DesignStrings.theme(spec.id))
+@Composable fun themeName(spec: AppThemeSpec): String =
+    if (spec.kind == ThemeKind.CUSTOM || spec.number >= 25) spec.name(LocalContext.current.resources.configuration.locales[0].language == "ar")
+    else stringResource(DesignStrings.theme(spec.id))
 @Composable fun accentName(a: AccentSpec): String = stringResource(DesignStrings.accent(a.id))
 @Composable fun iconName(i: AppIconSpec): String = stringResource(DesignStrings.icon(i.id))

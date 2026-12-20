@@ -17,6 +17,7 @@ class AdminApp : Application() {
     lateinit var state: AdminState
     override fun onCreate() {
         super.onCreate()
+        AdminCrashGuard.install(this)
         state = AdminState(this)
     }
 }
@@ -48,6 +49,8 @@ class AdminState(ctx: Context) {
         private set
     var biometric by mutableStateOf(prefs.getBoolean("bio", true))
         private set
+    var adminGoogleEmail by mutableStateOf(prefs.getString("google_email", "") ?: "")
+        private set
     /** Forced demo even when a backend is configured (e.g. it is down). */
     var forceDemo by mutableStateOf(false)
 
@@ -67,6 +70,7 @@ class AdminState(ctx: Context) {
     fun setLanguage(l: String) { lang = l; prefs.edit().putString("lang", l).apply() }
     fun setDarkMode(d: Boolean) { dark = d; prefs.edit().putBoolean("dark", d).apply() }
     fun setBiometricOn(b: Boolean) { biometric = b; prefs.edit().putBoolean("bio", b).apply() }
+    fun setAdminGoogleEmail(email: String) { adminGoogleEmail = email.trim().lowercase(); prefs.edit().putString("google_email", adminGoogleEmail).apply() }
 
     fun unlocked() { locked = false; lastAuthAt = System.currentTimeMillis() }
     fun lock() { locked = true; pending = null; reauthRequest = null }

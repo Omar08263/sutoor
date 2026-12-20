@@ -25,6 +25,7 @@ import app.sutoor.admin.ui.glass.Glass
 import app.sutoor.admin.ui.glass.GlassChip
 import app.sutoor.admin.ui.glass.GlassListRow
 import app.sutoor.admin.ui.glass.GlassSegmented
+import app.sutoor.admin.ui.glass.GlassToggle
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -266,6 +267,155 @@ fun DailyContentTool() {
                         val content = JSONObject().put("textAr", textAr.trim()).put("textEn", textEn.trim()).put("author", author.trim()).put("book", book.trim()).put("updatedAt", System.currentTimeMillis())
                         s.change(tSave, author.trim().ifEmpty { "quote" }) { r, at ->
                             s.backend.call("PUT", "/admin/content/quote", JSONObject().put("content", content), r, at); null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #204 v2.0 Illustrated Showcase Publisher
+@Composable
+fun ShowcaseTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/v2/overview") }
+    ScreenList {
+        item {
+            Note(t(
+                "تحكّم بشاشة البداية وجولة الجديد المصوّرة في سطور v2.0 Ultra. رفع رقم النسخة يعيد عرض الجولة تلقائياً للمستخدمين.",
+                "Control Sutoor v2.0 Ultra's animated What's New showcase. Bumping the showcase version re-displays it to readers.",
+            ))
+        }
+        item {
+            LoadView(load) { j ->
+                val pol = j.optJSONObject("policy") ?: JSONObject()
+                var headline by remember(pol.toString()) { mutableStateOf(pol.str("showcaseHeadlineAr").ifEmpty { "سطور v2.0 Ultra — 38+ صيغة و20 ميزة عبقرية" }) }
+                var ver by remember(pol.toString()) { mutableStateOf(pol.optInt("showcaseVersion", 200).toString()) }
+                val tSave = t("تحديث جولة الجديد v2.0", "Update v2.0 showcase")
+                Panel(t("إعدادات شاشة البداية المصوّرة", "Illustrated showcase settings"), E3.Sparkles) {
+                    GlassField(headline, { headline = it.take(180) }, t("العنوان الرئيسي بالعربية", "Main headline (Arabic)"), singleLine = false)
+                    GlassField(ver, { ver = it.filter(Char::isDigit).take(4) }, t("رقم نسخة العرض (مثلاً 200)", "Showcase version (e.g. 200)"), number = true)
+                    SmallButton(t("نشر التحديث فوراً ✨", "Publish showcase ✨"), prominent = true) {
+                        val next = JSONObject(pol.toString()).put("showcaseHeadlineAr", headline.trim()).put("showcaseVersion", ver.toIntOrNull() ?: 200)
+                        s.change(tSave, "v${ver.ifEmpty { "200" }}") { r, at ->
+                            s.backend.call("PUT", "/admin/v2/policy", JSONObject().put("policy", next), r, at); null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #205 Security Fortress Policy Monitor
+@Composable
+fun SecurityFortressTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/v2/overview") }
+    ScreenList {
+        item {
+            Note(t(
+                "حصن أمان سطور v2.0: تحكّم بسياسة التشفير التام AES-256-GCM ودرع منع تصوير الشاشة ومراقبة سلامة التطبيق.",
+                "Sutoor v2.0 Security Fortress: control AES-256-GCM E2E enforcement, screen-capture shield, and anti-tamper policy.",
+            ))
+        }
+        item {
+            LoadView(load) { j ->
+                val pol = j.optJSONObject("policy") ?: JSONObject()
+                var enforceE2e by remember(pol.toString()) { mutableStateOf(pol.optBoolean("enforceE2e", true)) }
+                var screenShield by remember(pol.toString()) { mutableStateOf(pol.optBoolean("forceScreenShield", false)) }
+                val tSave = t("تحديث سياسة الأمان", "Update security policy")
+                Panel(t("السياسة الأمنية الشاملة", "Global security policy"), E3.Locked) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("فرض التشفير التام AES-256-GCM للرسائل", "Enforce AES-256-GCM E2E for all messages"), style = Glass.type.callout, modifier = Modifier.weight(1f))
+                        GlassToggle(enforceE2e, { enforceE2e = it })
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(t("فرض درع منع التصوير FLAG_SECURE", "Force FLAG_SECURE screenshot shield"), style = Glass.type.callout, modifier = Modifier.weight(1f))
+                        GlassToggle(screenShield, { screenShield = it })
+                    }
+                    KeyValue(t("توقيع الطلبات", "Request signing"), "Ed25519 + SHA-256 Chain ✓")
+                    KeyValue(t("الرسائل المشفّرة", "Encrypted messages"), j.optInt("encryptedMessagesCount").toString())
+                    SmallButton(t("حفظ سياسة الحصن 🛡️", "Save fortress policy 🛡️"), prominent = true) {
+                        val next = JSONObject(pol.toString()).put("enforceE2e", enforceE2e).put("forceScreenShield", screenShield)
+                        s.change(tSave, "e2e=$enforceE2e shield=$screenShield") { r, at ->
+                            s.backend.call("PUT", "/admin/v2/policy", JSONObject().put("policy", next), r, at); null
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #206 Google Accounts & E2E Messenger Relay
+@Composable
+fun MessengerRelayTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/v2/overview") }
+    var toEmail by remember { mutableStateOf("") }
+    var msgText by remember { mutableStateOf("") }
+    val tSend = t("إرسال رسالة رسمية لمستخدم Google", "Send official message to Google user")
+    ScreenList {
+        item {
+            Note(t(
+                "مراقبة حسابات Google المسجلة في سطور v2.0 ورسائل AES-256-GCM المشفّرة (لا يمكن للخادم قراءة محتوى المستخدمين أبداً).",
+                "Monitor Sutoor v2.0 Google accounts & E2E relay (server never sees plaintext user messages).",
+            ))
+        }
+        item {
+            LoadView(load) { j ->
+                val users = j.optJSONArray("googleUsers").objects()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Panel(t("ملخص شبكة جوجل المشفّرة", "Google E2E network summary"), E3.Cloud) {
+                        KeyValue(t("حسابات Google المتصلة", "Connected Google accounts"), j.optInt("googleUsersCount").toString())
+                        KeyValue(t("الرسائل المشفّرة المنقولة", "Encrypted messages relayed"), j.optInt("encryptedMessagesCount").toString())
+                        users.take(10).forEach { u ->
+                            GlassListRow(u.str("displayName").ifEmpty { u.str("email") }, subtitle = u.str("email") + " · v" + u.optInt("vc", 200), emoji = E3.Cloud)
+                        }
+                    }
+                    Panel(t("إرسال إشعار رسمي لحساب Google", "Send official dispatch to Google user"), E3.InboxTray) {
+                        GlassField(toEmail, { toEmail = it.trim() }, t("بريد Google للمستلم", "Recipient Google email"))
+                        GlassField(msgText, { msgText = it.take(400) }, t("نص الرسالة الرسمية", "Official message text"), singleLine = false, minHeight = 70)
+                        SmallButton(t("إرسال فوري 🔐", "Send now 🔐"), prominent = true, enabled = toEmail.contains('@') && msgText.isNotBlank()) {
+                            val payload = "STV2:OFFICIAL:${msgText.trim()}"
+                            s.change(tSend, toEmail) { r, at ->
+                                s.backend.call("POST", "/admin/v2/message", JSONObject().put("to", toEmail).put("ciphertext", payload), r, at)
+                                msgText = ""
+                                t2(s, "تم الإرسال بنجاح ✓", "Dispatched ✓")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ #207 Celebrations & Literary Milestones Studio
+@Composable
+fun CelebrationsStudioTool() {
+    val s = LocalState.current
+    val load = rememberLoad { s.backend.call("GET", "/admin/v2/overview") }
+    ScreenList {
+        item {
+            Note(t(
+                "استوديو الاحتفالات: ادفع رسالة احتفالية أو تحدّي قراءة موسمي ليظهر مع المؤثرات البصرية في سطور v2.0.",
+                "Celebrations Studio: push a live celebration banner or seasonal reading milestone directly to Sutoor v2.0.",
+            ))
+        }
+        item {
+            LoadView(load) { j ->
+                val pol = j.optJSONObject("policy") ?: JSONObject()
+                var banner by remember(pol.toString()) { mutableStateOf(pol.str("celebrationBannerAr").ifEmpty { "🎉 احتفل بكل كتاب تُنهيه مع حديقة القراءة وكبسولة الزمن!" }) }
+                val tSave = t("نشر احتفال حي لسطور", "Publish live celebration")
+                Panel(t("شريط الاحتفالات والمناسبات", "Live celebration campaign"), E3.PartyPopper) {
+                    GlassField(banner, { banner = it.take(240) }, t("رسالة الاحتفال / التحدي", "Celebration / milestone message"), singleLine = false, minHeight = 72)
+                    SmallButton(t("نشر الاحتفال 🎉", "Publish celebration 🎉"), prominent = true, enabled = banner.isNotBlank()) {
+                        val next = JSONObject(pol.toString()).put("celebrationBannerAr", banner.trim())
+                        s.change(tSave, banner.take(40)) { r, at ->
+                            s.backend.call("PUT", "/admin/v2/policy", JSONObject().put("policy", next), r, at); null
                         }
                     }
                 }

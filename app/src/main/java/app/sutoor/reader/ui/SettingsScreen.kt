@@ -50,6 +50,8 @@ import app.sutoor.reader.reader.ReaderThemes
 import app.sutoor.reader.reader.SleepTimer
 import app.sutoor.reader.reader.TextActions
 import app.sutoor.reader.ui.glass.*
+import app.sutoor.reader.v2.ShowcasePrefs
+import app.sutoor.reader.v2.SutoorV2Activity
 
 /**
  * Full Settings screen in ReadEra's order (docs/READERA_TEARDOWN.md §2.6): General · Reading · Other, with sub-screens.
@@ -78,6 +80,14 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
         Column(Modifier.fillMaxSize().glassSource().verticalScroll(rememberScrollState()).padding(top = topPad + 8.dp, bottom = 40.dp).padding(horizontal = 16.dp)) { // v1.1: 8 dp grid
             when (page) {
                 "root" -> {
+                    GlassSectionTitle("سطور v2.0 Ultra ✨")
+                    Group {
+                        NavRow("مختبر سطور العبقري (20+ أداة)", "القراءة البيونية، RSVP، البطاقات، الاستشهاد، الأصوات") { ctx.startActivity(SutoorV2Activity.intent(ctx, 0)) }
+                        NavRow("حساب Google والرسائل المشفّرة", "تسجيل الدخول، المزامنة، إرسال رسائل وملفات AES-256-GCM") { ctx.startActivity(SutoorV2Activity.intent(ctx, 1)) }
+                        NavRow("الدرع الأمني والحماية القصوى", "تقييم الأمان، منع التلاعب، درع منع التصوير") { ctx.startActivity(SutoorV2Activity.intent(ctx, 2)) }
+                        NavRow("حديقة القراءة والإنجازات (80+ ميزة)", "الأوسمة المصوّرة، الشجرة، لوحة الأوامر الشاملة") { ctx.startActivity(SutoorV2Activity.intent(ctx, 3)) }
+                        NavRow("إعادة عرض جولة التحديث v2.0", "شاهد الشرح المصوّر لكل ما هو جديد") { ShowcasePrefs.reset(ctx); ctx.startActivity(SutoorV2Activity.intent(ctx, 3)) }
+                    }
                     GlassSectionTitle(stringResource(R.string.st_general))
                     Group {
                         NavRow(stringResource(R.string.st_file_scan), scopeLabel(a.scanScope)) { page = "scan" }

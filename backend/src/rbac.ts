@@ -156,6 +156,9 @@ export const ROUTE_PERMS: RoutePerm[] = [
   { m: "GET", re: /^\/admin\/approvals$/, perm: "approvals.read", sample: "/admin/approvals" },
   { m: "POST", re: /^\/admin\/approvals\/[^/]+\/approve$/, perm: "approvals.decide", sample: "/admin/approvals/ap_none_0000/approve", body: {} },
   { m: "POST", re: /^\/admin\/approvals\/[^/]+\/reject$/, perm: "approvals.read", sample: "/admin/approvals/ap_none_0000/reject", body: {} },
+  { m: "GET", re: /^\/admin\/v2\/overview$/, perm: "dashboard.read", sample: "/admin/v2/overview" },
+  { m: "PUT", re: /^\/admin\/v2\/policy$/, perm: "config.write", sample: "/admin/v2/policy", body: { policy: { enforceE2e: true } } },
+  { m: "POST", re: /^\/admin\/v2\/message$/, perm: "broadcasts.write", sample: "/admin/v2/message", body: { to: "user@gmail.com", ciphertext: "STV2:test" } },
 ];
 
 export function routePerm(method: string, path: string): RoutePerm | null {

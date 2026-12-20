@@ -1,5 +1,6 @@
 package app.sutoor.admin
 
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -10,11 +11,14 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import app.sutoor.admin.ui.AdminRoot
 import app.sutoor.admin.ui.LocalAr
@@ -37,6 +41,19 @@ class MainActivity : FragmentActivity() {
         setContent {
             val s = state
             val ar = when (s.lang) { "ar" -> true; "en" -> false; else -> Locale.getDefault().language != "en" }
+            val view = LocalView.current
+            SideEffect {
+                @Suppress("DEPRECATION")
+                runCatching {
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !s.dark
+                        isAppearanceLightNavigationBars = !s.dark
+                    }
+                }
+            }
             GlassTheme(dark = s.dark, family = cairo) {
                 CompositionLocalProvider(LocalAr provides ar, LocalState provides s, LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     LaunchedEffect(s.message) { s.message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); s.message = null } }

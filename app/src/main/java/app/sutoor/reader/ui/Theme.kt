@@ -1,5 +1,6 @@
 package app.sutoor.reader.ui
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,8 +10,11 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -84,11 +88,13 @@ fun SutoorTheme(appTheme: String = "paper", dynamic: Boolean = false, forceDark:
     val design = app.sutoor.reader.ui.design.rememberDesignOverride(appTheme, forceDark)
     val built = design.built
     if (built != null) {
+        SyncSystemBars(built.dark)
         MaterialTheme(colorScheme = built.scheme, typography = Typo) {
             app.sutoor.reader.ui.glass.GlassTheme(dark = built.dark, family = Cairo, colors = built.glass) { app.sutoor.reader.ui.design.DesignEffects(); content() }
         }
         return
     }
+    SyncSystemBars(dark)
     glass = app.sutoor.reader.ui.design.applyDesign(glass, design) // [track-e]
     val r = app.sutoor.reader.ui.glass.ReadEra
     val glassScheme = if (teal) scheme.copy(
@@ -99,5 +105,25 @@ fun SutoorTheme(appTheme: String = "paper", dynamic: Boolean = false, forceDark:
     ) else scheme.copy(background = glass.meshBase, surface = glass.meshBase)
     MaterialTheme(colorScheme = glassScheme, typography = Typo) {
         app.sutoor.reader.ui.glass.GlassTheme(dark = dark, family = Cairo, colors = glass) { app.sutoor.reader.ui.design.DesignEffects(); content() } // [track-e]
+    }
+}
+
+/** v2.0: Keeps Android status & navigation bars dark/transparent on dark themes (fixes white bottom bar on Android 12). */
+@Composable
+private fun SyncSystemBars(dark: Boolean) {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        @Suppress("DEPRECATION")
+        runCatching {
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
 }

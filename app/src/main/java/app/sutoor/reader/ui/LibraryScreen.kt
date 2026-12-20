@@ -54,6 +54,10 @@ import app.sutoor.reader.data.Annotation
 import app.sutoor.reader.data.Collection
 import app.sutoor.reader.reader.TextActions
 import app.sutoor.reader.ui.glass.*
+import app.sutoor.reader.v2.CelebrationsEngine
+import app.sutoor.reader.v2.IllustratedEmptyBadge
+import app.sutoor.reader.v2.SutoorV2Activity
+import app.sutoor.reader.v2.emptyArtFor
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -147,7 +151,11 @@ fun LibraryScreen(actions: LibraryActions, initialDrawerOpen: Boolean = false) {
         select = { toggleSel(it) },
         favorite = { b -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.repo.setFlag(b.id, "favorite", !b.favorite) } }, // v1.1: write + library reload off the main thread
         toRead = { b -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.repo.setFlag(b.id, "to_read", !b.toRead) } }, // v1.1: write + library reload off the main thread
-        haveRead = { b -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.repo.setFlag(b.id, "have_read", !b.haveRead) } }, // v1.1: write + library reload off the main thread
+        haveRead = { b ->
+            val next = !b.haveRead
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.repo.setFlag(b.id, "have_read", next) }
+            if (next) CelebrationsEngine.celebrateBookFinished(ctx, b.title, b.id)
+        }, // v2.0: celebrate when a story/book is marked completed!
         collections = { collectionsFor = listOf(it) },
     ) }
 
@@ -220,7 +228,12 @@ fun LibraryScreen(actions: LibraryActions, initialDrawerOpen: Boolean = false) {
                         if (scanning) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = c.textSecondary, strokeWidth = 2.dp)
                         }
-                        if (!searching) GlassBarIcon(onClick = { searching = true }, contentDescription = stringResource(R.string.search)) { Icon(Icons.Default.Search, null, tint = c.text) }
+                        if (!searching) {
+                            GlassBarIcon(onClick = { ctx.startActivity(SutoorV2Activity.intent(ctx, 0)) }, contentDescription = "مختبر سطور v2.0") {
+                                Icon(Icons.Default.AutoAwesome, null, tint = c.accent)
+                            }
+                            GlassBarIcon(onClick = { searching = true }, contentDescription = stringResource(R.string.search)) { Icon(Icons.Default.Search, null, tint = c.text) }
+                        }
                         Box {
                             GlassBarIcon(onClick = { menu = true }, contentDescription = stringResource(R.string.more)) { Icon(Icons.Default.MoreVert, null, tint = c.text) }
                             GlassMenu(menu, { menu = false }) {
@@ -302,6 +315,10 @@ fun LibraryDrawer(current: Section, permanent: Boolean = false, onSelect: (Secti
         HorizontalDivider(color = c.separator)
         drawerEntries.forEach { e -> DrawerRow(e.icon, stringResource(e.label), e.section == current) { onSelect(e.section) } }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = c.separator)
+        val drawerCtx = LocalContext.current
+        DrawerRow(Icons.Default.AutoAwesome, "مختبر سطور v2.0 ✨", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 0)) }
+        DrawerRow(Icons.Default.CloudSync, "جوجل والرسائل المشفّرة 🔐", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 1)) }
+        DrawerRow(Icons.Default.Shield, "الدرع الأمني 🛡️", false) { drawerCtx.startActivity(SutoorV2Activity.intent(drawerCtx, 2)) }
         DrawerRow(Icons.Default.Settings, stringResource(R.string.settings), false, onSettings)
         DrawerRow(Icons.Outlined.FavoriteBorder, stringResource(R.string.support_reader), false, onSupport)
         DrawerRow(Icons.Outlined.Email, stringResource(R.string.send_feedback), false, onFeedback)
@@ -506,8 +523,8 @@ private fun EmptyState(section: Section, pad: PaddingValues, filtered: Boolean) 
         else -> R.string.empty_books
     }
     Column(Modifier.fillMaxSize().padding(pad).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(drawerEntries.first { it.section == section }.icon, null, tint = c.text.copy(alpha = 0.35f), modifier = Modifier.size(64.dp))
-        Spacer(Modifier.height(12.dp))
+        IllustratedEmptyBadge(emptyArtFor(section, filtered), sizeDp = 148)
+        Spacer(Modifier.height(14.dp))
         Text(stringResource(text), style = Glass.type.callout, color = c.textSecondary, textAlign = TextAlign.Center)
     }
 }
@@ -516,8 +533,8 @@ private fun EmptyState(section: Section, pad: PaddingValues, filtered: Boolean) 
 private fun EmptyLibrary(actions: LibraryActions, hasAll: Boolean, pad: PaddingValues) {
     val c = Glass.colors
     Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Emoji3D(E3.Books, 96.dp)
-        Spacer(Modifier.height(16.dp))
+        IllustratedEmptyBadge(R.drawable.art_empty_library, sizeDp = 144)
+        Spacer(Modifier.height(14.dp))
         GlassCard(Modifier.fillMaxWidth(), elevation = 8.dp, padding = PaddingValues(20.dp)) {
             Text(stringResource(R.string.welcome_title), style = Glass.type.title3, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))

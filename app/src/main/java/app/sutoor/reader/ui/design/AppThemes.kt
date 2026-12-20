@@ -86,10 +86,37 @@ object AppThemes {
     val kids: AppThemeSpec = AppThemeSpec("kids", 0, "ثيم الأطفال", "Kids", c(0xFFFFF7E0), c(0xFFFFFFFF), c(0xFFFFE08A), c(0xFF1E6FD9), kind = ThemeKind.KIDS,
         mesh = listOf(c(0xFFFFC9A8), c(0xFFB8E6C9), c(0xFFB9D8FF)))
 
+    /** Sutoor v2.0 Ultra — 12 brand-new luxury WCAG-AA themes (outside the original 24 so legacy invariants stay intact). */
+    val luxuryV2: List<AppThemeSpec> = listOf(
+        AppThemeSpec("obsidian_gold", 25, "سبج وذهب", "Obsidian Gold", c(0xFF090B0E), c(0xFF13171E), c(0xFF0F131A), c(0xFFF5C542), Tier.PLUS,
+            mesh = listOf(c(0xFF1F1A0D), c(0xFF33280B), c(0xFF0D1117))),
+        AppThemeSpec("cairo_night", 26, "ليالي القاهرة", "Cairo Night", c(0xFF0D1021), c(0xFF181D38), c(0xFF13172E), c(0xFFFFB84D), Tier.PLUS,
+            mesh = listOf(c(0xFF232954), c(0xFF473318), c(0xFF101530))),
+        AppThemeSpec("sakura_mist", 27, "ضباب الساكورا", "Sakura Mist", c(0xFFFDF2F5), c(0xFFFFFFFF), c(0xFFF6DCE4), c(0xFFAD1457), Tier.PLUS,
+            mesh = listOf(c(0xFFF7CBD9), c(0xFFFBE4EC), c(0xFFEED3EC))),
+        AppThemeSpec("cedar_forest", 28, "أرز لبنان", "Cedar Forest", c(0xFF091C16), c(0xFF102D24), c(0xFF0C251D), c(0xFF52D6A4), Tier.PLUS,
+            mesh = listOf(c(0xFF144233), c(0xFF1A4F3E), c(0xFF0B241C))),
+        AppThemeSpec("saffron_parchment", 29, "رق الزعفران", "Saffron Parchment", c(0xFFFBF4E2), c(0xFFFFFBF0), c(0xFFF0E2BE), c(0xFF9A4D00), Tier.PLUS,
+            mesh = listOf(c(0xFFF3DDA8), c(0xFFF8E8C4), c(0xFFECD6A4))),
+        AppThemeSpec("indigo_ink", 30, "حبر نيلي", "Indigo Ink", c(0xFF0E1129), c(0xFF1A1F44), c(0xFF141938), c(0xFF78A6FF), Tier.PLUS,
+            mesh = listOf(c(0xFF252D63), c(0xFF1B335E), c(0xFF121633))),
+        AppThemeSpec("nordic_frost", 31, "صقيع الشمال", "Nordic Frost", c(0xFFEDF4FA), c(0xFFFFFFFF), c(0xFFD8E7F5), c(0xFF1557B0), Tier.PLUS,
+            mesh = listOf(c(0xFFC5DCF2), c(0xFFDCEBF8), c(0xFFCFE0F0))),
+        AppThemeSpec("crimson_majlis", 32, "مجلس قرمزي", "Crimson Majlis", c(0xFF220A10), c(0xFF34111B), c(0xFF2B0D15), c(0xFFFF8FA3), Tier.PLUS,
+            mesh = listOf(c(0xFF4D1827), c(0xFF5C212A), c(0xFF2E0E17))),
+        AppThemeSpec("mocha_espresso", 33, "قهوة عربية", "Arabic Espresso", c(0xFF1A120E), c(0xFF291D16), c(0xFF221812), c(0xFFE8A85A), Tier.PLUS,
+            mesh = listOf(c(0xFF3D2A1F), c(0xFF4D3422), c(0xFF241913))),
+        AppThemeSpec("jade_imperial", 34, "يشم ملكي", "Imperial Jade", c(0xFFEAF6F1), c(0xFFFFFFFF), c(0xFFD1EAE0), c(0xFF00695C), Tier.PLUS,
+            mesh = listOf(c(0xFFBFE3D5), c(0xFFD8EFE6), c(0xFFC4E5DC))),
+        AppThemeSpec("cosmic_nebula", 35, "سديم كوني", "Cosmic Nebula", c(0xFF100A1F), c(0xFF1D1336), c(0xFF160E2B), c(0xFFC792EA), Tier.PLUS,
+            mesh = listOf(c(0xFF2E1A57), c(0xFF432166), c(0xFF191030))),
+        AppThemeSpec("eink_pure", 36, "حبر إلكتروني نقي", "Pure E-Ink", c(0xFFF7F7F5), c(0xFFFFFFFF), c(0xFFE8E8E4), c(0xFF1B1B1B), Tier.PLUS, kind = ThemeKind.FLAT),
+    )
+
     val free get() = all.filter { it.tier == Tier.FREE }
     val plus get() = all.filter { it.tier == Tier.PLUS }
 
-    private val index: Map<String, AppThemeSpec> by lazy { (all + seasonal + celebration + kids).associateBy { it.id } }
+    private val index: Map<String, AppThemeSpec> by lazy { (all + luxuryV2 + seasonal + celebration + kids).associateBy { it.id } }
 
     fun byIdOrNull(id: String): AppThemeSpec? = index[id]
     fun byId(id: String): AppThemeSpec = index[id] ?: all.first()

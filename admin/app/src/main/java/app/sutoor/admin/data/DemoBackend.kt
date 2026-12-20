@@ -126,7 +126,13 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
         coll("releases")["vc5"] = JSONObject().put("id", "vc5").put("vc", 5).put("name", "0.5").put("date", t - 20 * day).put("notesAr", "إصلاح فتح ملفات MOBI وتحسين البحث العربي.").put("notesEn", "MOBI fix and better Arabic search.").put("i18n", JSONObject())
         coll("releases")["vc6"] = JSONObject().put("id", "vc6").put("vc", 6).put("name", "1.0").put("date", t - day).put("notesAr", "17 لغة، وضع الاستماع، ومزامنة WebDAV.").put("notesEn", "17 languages, listening mode and WebDAV sync.")
             .put("i18n", JSONObject().put("fr", JSONObject().put("notes", "17 langues, mode écoute et synchro WebDAV.")).put("tr", JSONObject().put("notes", "17 dil, dinleme modu ve WebDAV eşitleme.")))
-        coll("releases")["vc111"] = JSONObject().put("id", "vc111").put("vc", 111).put("name", "1.1.1").put("date", t).put("notesAr", "النسخة المجانية الكاملة، الورق والحبر، إصلاحات الإقلاع والاستقرار على أندرويد 12، ومزامنة لوحة سطور.").put("notesEn", "Full Free Edition, Paper & Ink, Android 12 startup fixes, and Sutoor Panel sync.").put("i18n", JSONObject())
+        coll("releases")["vc111"] = JSONObject().put("id", "vc111").put("vc", 111).put("name", "1.1.1").put("date", t - day).put("notesAr", "النسخة المجانية الكاملة، الورق والحبر، إصلاحات الإقلاع والاستقرار.").put("notesEn", "Full Free Edition, Paper & Ink, startup fixes.").put("i18n", JSONObject())
+        coll("releases")["vc200"] = JSONObject().put("id", "vc200").put("vc", 200).put("name", "2.0.0").put("date", t).put("notesAr", "تحديث سطور v2.0 Ultra: 38+ صيغة ملفات، 20 ميزة عبقرية، 12 ثيماً فاخراً، حساب Google وتراسل AES-256-GCM، درع الأمان، وحديقة الإنجازات.").put("notesEn", "Sutoor v2.0 Ultra: 38+ formats, 20 Genius features, 12 luxury themes, Google E2E messenger, Security Fortress & Reading Garden.").put("i18n", JSONObject())
+        coll("gusers")["reader.one@gmail.com"] = JSONObject().put("email", "reader.one@gmail.com").put("displayName", "قارئ سطور").put("vc", 200).put("lastSeen", t - 120_000L)
+        coll("gusers")["sara.books@gmail.com"] = JSONObject().put("email", "sara.books@gmail.com").put("displayName", "سارة").put("vc", 200).put("lastSeen", t - 600_000L)
+        coll("v2policy")["global"] = JSONObject().put("enforceE2e", true).put("forceScreenShield", false).put("showcaseVersion", 200)
+            .put("showcaseHeadlineAr", "سطور v2.0 Ultra — 38+ صيغة و20 ميزة عبقرية")
+            .put("celebrationBannerAr", "🎉 احتفل بكل كتاب تُنهيه مع حديقة القراءة وكبسولة الزمن!")
         listOf(
             Triple("ai_report", "إجابة غير دقيقة في تلخيص الفصل الثالث (بلاغ AI)", "epub"),
             Triple("bug", "ملف MOBI يتوقف عند الفتح على الإصدار 4", "mobi"), Triple("idea", "Please add a night timer for read aloud", "epub"),
@@ -160,8 +166,9 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
 
     private fun defaultConfig() = JSONObject()
         .put("maintenance", JSONObject().put("on", false).put("messageAr", "").put("messageEn", "").put("until", JSONObject.NULL))
-        .put("flags", JSONObject().put("ai", true).put("sync", true).put("ocr", true).put("ttsVoices", true).put("broadcasts", true).put("converters", true).put("metrics", true).put("dictionary", true))
-        .put("overrides", JSONArray()).put("minSupportedVc", 1).put("latestVc", 111).put("configTtlSec", 3600)
+        .put("flags", JSONObject().put("ai", true).put("sync", true).put("ocr", true).put("ttsVoices", true).put("broadcasts", true).put("converters", true).put("metrics", true).put("dictionary", true)
+            .put("bionic", true).put("rsvp", true).put("srs", true).put("timeCapsule", true).put("messenger", true).put("googleSync", true).put("celebrations", true).put("ambientMixer", true).put("citations", true).put("allFormats", true).put("securityShield", true))
+        .put("overrides", JSONArray()).put("minSupportedVc", 1).put("latestVc", 200).put("configTtlSec", 3600)
 
     private fun broadcast(id: String, status: String, style: String, tAr: String, tEn: String, bAr: String, bEn: String, target: JSONObject) = JSONObject()
         .put("id", id).put("status", status).put("style", style).put("titleAr", tAr).put("titleEn", tEn).put("bodyAr", bAr).put("bodyEn", bEn)
@@ -469,6 +476,23 @@ class DemoBackend(private val deviceId: String, private val publicKey: String) :
         if (p == "/admin/content/quote" && method == "PUT") {
             val c = b.optJSONObject("content") ?: JSONObject()
             return ok().put("content", c).put("seq", mutate(actor, "content.quote", "content", "quote", c, r.ifEmpty { "quote" }))
+        }
+        if (p == "/admin/v2/overview" && method == "GET") {
+            return ok()
+                .put("googleUsersCount", coll("gusers").size)
+                .put("googleUsers", JSONArray(list("gusers")))
+                .put("encryptedMessagesCount", coll("e2emsgs").size)
+                .put("recentMessages", JSONArray(list("e2emsgs")))
+                .put("policy", get("v2policy", "global") ?: JSONObject())
+        }
+        if (p == "/admin/v2/policy" && method == "PUT") {
+            val pol = b.optJSONObject("policy") ?: JSONObject()
+            return ok().put("policy", pol).put("seq", mutate(actor, "v2.policy", "v2policy", "global", pol, r.ifEmpty { "policy" }))
+        }
+        if (p == "/admin/v2/message" && method == "POST") {
+            val id = "adm_" + UUID.randomUUID().toString().take(8)
+            val msg = JSONObject().put("id", id).put("from", "owner@sutoor.app").put("to", b.optString("to")).put("ciphertext", b.optString("ciphertext")).put("createdAt", now())
+            return ok().put("id", id).put("seq", mutate(actor, "v2.message_send", "e2emsgs", id, msg, r.ifEmpty { "dispatch" }))
         }
         throw BackendException(404, "not_found", "Not found: $p")
     }

@@ -17,8 +17,8 @@ android {
         applicationId = "app.sutoor.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 111 // 1.0.0-rcN => 100 + N; X.Y.Z => X*100 + Y*10 + Z (ReleaseHardeningTest)
-        versionName = "1.1.1"
+        versionCode = 200 // 1.0.0-rcN => 100 + N; X.Y.Z => X*100 + Y*10 + Z (ReleaseHardeningTest)
+        versionName = "2.0.0"
         vectorDrawables.useSupportLibrary = true
     }
     signingConfigs {

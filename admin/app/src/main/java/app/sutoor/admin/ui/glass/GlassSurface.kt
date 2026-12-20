@@ -173,12 +173,12 @@ fun Modifier.glass(
     if (elevation > 0.dp) m = m.shadow(elevation, shape, clip = false, ambientColor = c.shadow, spotColor = c.shadow)
     m = m.clip(shape)
     if (live) {
-        m = if (liquid && shape is RoundedCornerShape) {
+        m = if (liquid && GlassTokens.liquid && shape is RoundedCornerShape) {
             val style = remember(shape, c.dark) {
                 GlassStyle.regular.then {
                     shape(shape)
                     lightPosition(Alignment.TopStart)
-                    this.pressed { scale(1.03f); lightingIntensity(1.35f) }
+                    this.pressed { scale(0.97f); lightingIntensity(1.35f) }
                 }
             }
             m.hazeGlass(HazeInput.Sources(haze!!), style = style, interactionSource = interactionSource)

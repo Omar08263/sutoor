@@ -34,6 +34,7 @@ import app.sutoor.reader.ui.design.HapticEvent
 import app.sutoor.reader.ui.design.SutoorHaptics
 import app.sutoor.reader.ui.glass.GlassDialog
 import app.sutoor.reader.ui.glass.GlassTextAction
+import app.sutoor.reader.v2.CelebrationsEngine
 import kotlinx.coroutines.delay
 
 /** The reader exposes its integrator controller through this (ReaderActivity implements it). */
@@ -79,6 +80,7 @@ class ReaderG(private val act: Activity, private val book: () -> Book?) {
             val st = runCatching { TrackDStats.bookStats(act, b.id, progression, 0) }.getOrNull()
             val quotes = runCatching { act.app.repo.annotations(b.id) }.getOrDefault(emptyList()).filter { it.kind != AnnKind.BOOKMARK }.mapNotNull { it.text }
             finish.value = FinishCelebration.summary((st?.seconds ?: 0) / 60, st?.sessions ?: 0, quotes, ModeController.isOn(ReadingMode.QURAN))
+            runCatching { CelebrationsEngine.celebrateBookFinished(act, b.title, b.id) }
         }
     }
 

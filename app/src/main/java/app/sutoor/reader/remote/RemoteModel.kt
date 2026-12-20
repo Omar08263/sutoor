@@ -38,6 +38,11 @@ data class PackCatalog(val version: Int, val packs: List<Pack>, val signatureOk:
 object Flags {
     const val AI = "ai"; const val SYNC = "sync"; const val OCR = "ocr"; const val TTS_VOICES = "ttsVoices"
     const val DICTIONARY = "dictionary"; const val CONVERTERS = "converters"; const val BROADCASTS = "broadcasts"; const val METRICS = "metrics"
+    // Sutoor v2.0 Ultra flags (all fail-open = ON by default)
+    const val BIONIC = "bionic"; const val RSVP = "rsvp"; const val SRS = "srs"; const val TIME_CAPSULE = "timeCapsule"
+    const val MESSENGER = "messenger"; const val GOOGLE_SYNC = "googleSync"; const val CELEBRATIONS = "celebrations"
+    const val AMBIENT_MIXER = "ambientMixer"; const val CITATIONS = "citations"; const val ALL_FORMATS = "allFormats"
+    const val SECURITY_SHIELD = "securityShield"
 }
 
 object RemoteParser {

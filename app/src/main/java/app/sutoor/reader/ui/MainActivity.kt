@@ -37,6 +37,12 @@ import app.sutoor.reader.remote.RemoteOverlay // [track-f]
 import app.sutoor.reader.ui.glass.GlassDialog
 import app.sutoor.reader.ui.glass.GlassTextAction
 import app.sutoor.reader.ui.glass.Glass
+import app.sutoor.reader.v2.CelebrationOverlayHost
+import app.sutoor.reader.v2.GoogleSyncMessenger
+import app.sutoor.reader.v2.SecurityShield
+import app.sutoor.reader.v2.ShowcasePrefs
+import app.sutoor.reader.v2.SutoorV2Activity
+import app.sutoor.reader.v2.SutoorV2ShowcaseDialog
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -68,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private val renameBook = mutableStateOf<Book?>(null)
     private val deleteBook = mutableStateOf<Book?>(null)
     private val supportOpen = mutableStateOf(false)
+    private val showcaseOpen = mutableStateOf(false)
 
     /** v1.1: set when this activity opened the reader, so the next onResume (back from the book) skips the storage rescan. */
     private var openedReader = false
@@ -78,6 +85,9 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         hasAccess.value = app.library.hasAllFilesAccess()
         firstRun.value = !app.prefs.onboarded
+        GoogleSyncMessenger.load(this)
+        SecurityShield.applyWindowShield(this)
+        if (app.prefs.onboarded && ShowcasePrefs.shouldShow(this)) showcaseOpen.value = true
         setContent {
             val s by app.prefs.app.collectAsState()
             LaunchedEffect(s.fullscreen) { applyFullscreen(s.fullscreen == "reading_library") }
@@ -124,6 +134,16 @@ class MainActivity : AppCompatActivity() {
                     Text(stringResource(R.string.support_body))
                 }
                 RemoteOverlay() // [track-f] backend broadcasts, version rules, maintenance, feedback sheet
+                CelebrationOverlayHost() // v2.0 Ultra illustrated milestone & finish celebrations
+                if (showcaseOpen.value && !firstRun.value) {
+                    SutoorV2ShowcaseDialog(
+                        onDismiss = { showcaseOpen.value = false },
+                        onOpenGeniusHub = {
+                            showcaseOpen.value = false
+                            startActivity(SutoorV2Activity.intent(this@MainActivity, 0))
+                        },
+                    )
+                }
             }
         }
         runCatching { TrackAGate.onCreate(this) }.onFailure { CrashGuard.record(this, "track_a_gate", it) } // [track-a]
@@ -139,6 +159,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        SecurityShield.applyWindowShield(this)
         TrackAGate.onResume(this) // [track-a] #128 app lock
         hasAccess.value = app.library.hasAllFilesAccess()
         Remote.refreshIfStale(this) // [track-f] remote config (cached, fail-open, no-op until a backend URL is set)
@@ -156,7 +177,6 @@ class MainActivity : AppCompatActivity() {
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (on) c.hide(WindowInsetsCompat.Type.statusBars()) else c.show(WindowInsetsCompat.Type.statusBars())
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
     }
 
     override fun onStop() { super.onStop(); TrackAGate.onStop() } // [track-a] #128

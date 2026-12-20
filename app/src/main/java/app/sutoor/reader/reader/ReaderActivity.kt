@@ -143,8 +143,10 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         ui.title.value = b.title; ui.author.value = b.author.orEmpty(); ui.book.value = b
         readerG.onOpened(b) // [integrator] #150 (b still carries the previous last-read time)
 
-        val root = FrameLayout(this)
-        container = FragmentContainerView(this).apply { this.id = R.id.reader_container }
+        val initTheme = ReaderThemes.byId(prefs.reader.value.themeId)
+        window.decorView.setBackgroundColor(initTheme.bg.toInt())
+        val root = FrameLayout(this).apply { setBackgroundColor(initTheme.bg.toInt()) }
+        container = FragmentContainerView(this).apply { this.id = R.id.reader_container; setBackgroundColor(initTheme.bg.toInt()) }
         root.addView(container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val overlay = ComposeView(this).apply {
             setContent {
@@ -465,7 +467,14 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         val fullscreen = app.prefs.app.value.fullscreen != "off"
         if (show || !fullscreen) c.show(WindowInsetsCompat.Type.systemBars()) else c.hide(WindowInsetsCompat.Type.systemBars())
         val dark = ReaderThemes.byId(modeId(prefs.reader.value)).dark
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !show && !dark
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        val ic = WindowCompat.getInsetsController(window, window.decorView)
+        ic.isAppearanceLightStatusBars = !show && !dark
+        ic.isAppearanceLightNavigationBars = !show && !dark
     }
 
     override fun updateSettings(f: (ReaderSettings) -> ReaderSettings) = prefs.setReader(f(prefs.reader.value))

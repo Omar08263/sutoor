@@ -71,9 +71,10 @@ class Library(private val context: Context, private val repo: Repo, private val 
         }
     }
 
-    /** TXT discovery setting (ReadEra): enabled / only in Downloads / disabled. */
+    /** TXT discovery setting (ReadEra): enabled / only in Downloads / disabled. Media/code files are opened explicitly via import(). */
     private fun accept(name: String, path: String): Boolean {
         val fmt = BookFormat.of(name) ?: return false
+        if (fmt == BookFormat.IMG || fmt == BookFormat.JSON || fmt == BookFormat.XML || fmt == BookFormat.YAML || fmt == BookFormat.CODE) return false
         if (fmt == BookFormat.TXT) return when (settings.txtDiscovery) {
             "disabled" -> false
             "downloads" -> path.contains("/Download", ignoreCase = true)

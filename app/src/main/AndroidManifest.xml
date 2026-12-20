@@ -75,6 +75,28 @@
                 <data android:mimeType="application/x-cb7"/>
                 <data android:mimeType="application/zip"/>
                 <data android:mimeType="application/x-7z-compressed"/>
+                <!-- Sutoor v2.0 Ultra: Universal 38+ file formats -->
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation"/>
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet"/>
+                <data android:mimeType="application/vnd.oasis.opendocument.presentation"/>
+                <data android:mimeType="text/csv"/>
+                <data android:mimeType="text/tab-separated-values"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/xml"/>
+                <data android:mimeType="text/xml"/>
+                <data android:mimeType="text/x-yaml"/>
+                <data android:mimeType="application/x-yaml"/>
+                <data android:mimeType="application/x-tex"/>
+                <data android:mimeType="application/x-subrip"/>
+                <data android:mimeType="text/vtt"/>
+                <data android:mimeType="multipart/related"/>
+                <data android:mimeType="message/rfc822"/>
+                <data android:mimeType="image/png"/>
+                <data android:mimeType="image/jpeg"/>
+                <data android:mimeType="image/webp"/>
+                <data android:mimeType="image/gif"/>
+                <data android:mimeType="text/*"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -153,6 +175,7 @@
             android:theme="@style/Theme.Sutoor"/>
         <activity android:name=".ui.SettingsActivity" android:exported="false"/>
         <activity android:name=".ui.AboutDocActivity" android:exported="false"/>
+        <activity android:name=".v2.SutoorV2Activity" android:exported="false"/>
         <!-- [track-a] library tools, sync/backup and privacy screens -->
         <activity android:name=".library.ui.TrackAActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <!-- [track-d] listening / AI / stats hub, read-aloud + audiobook services, home-screen widgets -->
