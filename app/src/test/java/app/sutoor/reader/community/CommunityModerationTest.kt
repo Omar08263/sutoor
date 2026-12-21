@@ -61,10 +61,16 @@ class CommunityModerationTest {
     }
 
     @Test fun arabicBionicAndRsvpPreserveCursiveLigaturesWithZwj() {
-        val part = BionicEngine.splitWord("القراءة")
-        assertTrue("Expected ZWJ for Arabic cursive joining", part.boldPrefix.endsWith("\u200D"))
-        assertTrue("Expected ZWJ on tail for Arabic cursive joining", part.rest.startsWith("\u200D"))
-        assertEquals("القراءة", (part.boldPrefix + part.rest).replace("\u200D", ""))
+        // "المكتبة" splits between 'ك' and 'ت' (left-joining) -> MUST insert ZWJ
+        val joining = BionicEngine.splitWord("المكتبة")
+        assertTrue("Expected ZWJ for Arabic cursive joining", joining.boldPrefix.endsWith("\u200D"))
+        assertTrue("Expected ZWJ on tail for Arabic cursive joining", joining.rest.startsWith("\u200D"))
+        assertEquals("المكتبة", (joining.boldPrefix + joining.rest).replace("\u200D", ""))
+
+        // "القراءة" splits after 'ر' (non-left-joining) -> must NOT insert stray ZWJ
+        val nonJoining = BionicEngine.splitWord("القراءة")
+        assertFalse("Must not insert ZWJ after non-joining letter ر", nonJoining.boldPrefix.endsWith("\u200D"))
+        assertEquals("القراءة", nonJoining.boldPrefix + nonJoining.rest)
 
         val frame = RsvpEngine.frameOf("المكتبة", 300)
         assertEquals("المكتبة", (frame.before + frame.pivot + frame.after).replace("\u200D", ""))
