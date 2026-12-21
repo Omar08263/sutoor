@@ -91,8 +91,10 @@ class SutoorV2Test {
         assertEquals(msg, SecurityCrypto.decrypt(ct, secret, "aad-test"))
         assertNull(SecurityCrypto.decrypt(ct, "wrong-pass", "aad-test"))
         assertNull(SecurityCrypto.decrypt(ct, secret, "wrong-aad"))
-        // Flip one character in ciphertext -> GCM authentication must reject
-        val tampered = ct.dropLast(1) + if (ct.last() == 'A') 'B' else 'A'
+        // Flip a guaranteed payload byte inside ciphertext (not trailing base64 pad bits) -> GCM tag must reject
+        val idx = ct.length - 6
+        val flipped = if (ct[idx] == 'A') 'Z' else 'A'
+        val tampered = ct.substring(0, idx) + flipped + ct.substring(idx + 1)
         assertNull(SecurityCrypto.decrypt(tampered, secret, "aad-test"))
         // Symmetric safety fingerprint
         assertEquals(
