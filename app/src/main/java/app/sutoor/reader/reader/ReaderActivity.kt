@@ -40,6 +40,7 @@ import app.sutoor.reader.app
 import app.sutoor.reader.data.AnnKind
 import app.sutoor.reader.data.Annotation
 import app.sutoor.reader.data.Book
+import app.sutoor.reader.data.BookFormat
 import app.sutoor.reader.data.LibraryModel
 import app.sutoor.reader.data.ReaderSettings
 import app.sutoor.reader.ui.AboutDocActivity
@@ -101,11 +102,16 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
     companion object {
         private const val EXTRA_ID = "book_id"
         private const val EXTRA_LOCATOR = "locator"
+        private const val EXTRA_AUTO_TTS = "auto_tts"
         private const val TAG = "nav"
         private const val GROUP = "sutoor-highlights"
         private const val GROUP_TTS = "sutoor-tts"
         private const val GROUP_SEARCH = "sutoor-search"
-        fun intent(c: Context, id: Long, locator: String? = null) = Intent(c, ReaderActivity::class.java).putExtra(EXTRA_ID, id).also { i -> locator?.let { i.putExtra(EXTRA_LOCATOR, it) } }
+        fun intent(c: Context, id: Long, locator: String? = null, autoTts: Boolean = false) =
+            Intent(c, ReaderActivity::class.java)
+                .putExtra(EXTRA_ID, id)
+                .putExtra(EXTRA_AUTO_TTS, autoTts)
+                .also { i -> locator?.let { i.putExtra(EXTRA_LOCATOR, it) } }
     }
 
     enum class Kind { EPUB, PDF, IMAGE }
@@ -145,7 +151,11 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         ui.title.value = b.title; ui.author.value = b.author.orEmpty(); ui.book.value = b
         readerG.onOpened(b) // [integrator] #150 (b still carries the previous last-read time)
 
-        val initTheme = ReaderThemes.byId(prefs.reader.value.themeId)
+        // Auto-recover from accidental 0% brightness grey veil on Day mode
+        val curR = prefs.reader.value
+        val curTheme = ReaderThemes.byId(if (b.format == BookFormat.PDF) curR.pdfThemeId else curR.themeId)
+        if (!curTheme.dark && curR.brightness in 0f..0.14f) prefs.setReader(curR.copy(brightness = -1f))
+        val initTheme = curTheme
         window.decorView.setBackgroundColor(initTheme.bg.toInt())
         val root = FrameLayout(this).apply { setBackgroundColor(initTheme.bg.toInt()) }
         container = FragmentContainerView(this).apply { this.id = R.id.reader_container; setBackgroundColor(initTheme.bg.toInt()) }
@@ -284,6 +294,9 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         trackDr = TrackDReader(this, this, book, pub, kind != Kind.EPUB, tts, ui).also { it.attach(container.parent as ViewGroup) } // [track-d]
         if (!prefs.hintsShown) ui.hintStep.intValue = 0
         rb.onOpened(kind == Kind.EPUB) // [track-b]
+        if (intent.getBooleanExtra(EXTRA_AUTO_TTS, false)) {
+            lifecycleScope.launch { kotlinx.coroutines.delay(400); ttsStart() }
+        }
         lifecycleScope.launch {
             positions = runCatching { pub.positions() }.getOrDefault(emptyList())
             if (positions.isNotEmpty() || !rb.pdfEngineActive) ui.totalPositions.intValue = positions.size // engine PDFs: page count set by onViewReady

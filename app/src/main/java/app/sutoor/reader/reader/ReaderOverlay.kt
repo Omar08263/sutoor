@@ -95,14 +95,36 @@ fun ReaderOverlay(h: ReaderHost, initialPanel: ReaderPanel = ReaderPanel.NONE, i
     Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalGlassHaze provides null) { // no backdrop blur on the reading screen
         if (!ui.ready.value) Box(Modifier.fillMaxSize().background(Color(theme.bg)), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = pageFg) }
 
-        // below-minimum brightness veil (never intercepts touches)
-        val veil = Brightness.veilAlpha(s.brightness)
+        // below-minimum brightness veil (only when user explicitly dims in dark/night reading; never turns Day mode grey!)
+        val veil = if (theme.dark) Brightness.veilAlpha(s.brightness) else 0f
         if (veil > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil)))
 
         if (ui.ready.value && !ui.controls.value && panel == ReaderPanel.NONE && !ui.screenLocked.value) {
             PageFooter(h, pageFg, Modifier.align(Alignment.BottomCenter))
             if (ui.bookmarked.value) Icon(Icons.Filled.Bookmark, stringResource(R.string.bookmark), tint = ReadEra.Link,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 14.dp).size(30.dp))
+        }
+
+        // ReadEra-style floating "|↔| قفل" Horizontal Pan & Zoom Lock button for PDFs (matches ReadEra screenshot!)
+        if (ui.isPdf.value && ui.controls.value && panel == ReaderPanel.NONE) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            PdfPanLockButton(
+                locked = s.pdfLockZoom,
+                accent = gc.accent,
+                onClick = {
+                    val next = !s.pdfLockZoom
+                    h.updateSettings { it.copy(pdfLockZoom = next) }
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (next) "تم قفل التحريك" else "تم فك قفل التحريك",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 14.dp, bottom = 104.dp),
+            )
         }
 
         // v4.0 Distraction-Free Novel Reading Screen Lock badge (long-press or double-tap to unlock)
@@ -181,10 +203,6 @@ private fun ReaderTopBar(h: ReaderHost, tint: Color, onSearch: () -> Unit, onNav
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlassBarIcon(onClick = { h.close() }, contentDescription = stringResource(R.string.back)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.text) }
             Spacer(Modifier.weight(1f))
-            // v4.0 Direct 1-tap Screen Lock, 108+ Fonts & Live Workers AI right in the Reader Top Bar
-            GlassBarIcon(onClick = { h.toggleScreenLock() }, contentDescription = "قفل شاشة القراءة") {
-                Icon(Icons.Outlined.Lock, null, tint = if (ui.screenLocked.value) c.accent else c.text)
-            }
             (h as? ReaderBHost)?.readerB?.let { rb ->
                 GlassBarIcon(onClick = { rb.openFontStudio() }, contentDescription = "مكتبة الـ 108 خط") {
                     Icon(Icons.Default.FontDownload, null, tint = c.text)
@@ -529,6 +547,23 @@ private fun QuoteActionsDialog(h: ReaderHost, q: Annotation, onAllQuotes: () -> 
             act(Icons.Default.FormatQuote, R.string.all_quotes) { dismiss(); onAllQuotes() }
             act(Icons.Outlined.DeleteOutline, R.string.delete) { h.deleteAnnotation(q) }
         }
+    }
+}
+
+/** ReadEra-style floating "|↔| قفل" button for locking horizontal pan & zoom on PDF pages. */
+@Composable
+private fun PdfPanLockButton(locked: Boolean, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (locked) accent else Color.White.copy(alpha = 0.94f))
+            .border(1.4.dp, if (locked) accent else Color(0xFF005C75), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("|↔|", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = if (locked) Color(0xFF1A1300) else Color(0xFF005C75))
+        Text(if (locked) "مقفول" else "قفل", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (locked) Color(0xFF1A1300) else Color(0xFF005C75))
     }
 }
 

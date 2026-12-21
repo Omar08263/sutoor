@@ -92,4 +92,13 @@ class SutoorV4Test {
         assertFalse(body.contains("alert(1)"))
         assertFalse(body.contains("القائمة"))
     }
+
+    @Test
+    fun googleNeuralTtsSplitsLongArabicTextCleanly() {
+        val longAr = "قال إسقاط حلم إلهة الليل الدائم بصوت مريح: الخالق الأصلي هو صانع الكون وهو أيضاً مدمره. " +
+            "إنه نهار وليل أيضاً، إنه نور القداسة والهاوية المنحلة، إنه اندماج كل المفاهيم والرموز المتناقضة في العالم."
+        val parts = app.sutoor.reader.tts.GoogleNeuralTts.splitForCloud(longAr, maxChars = 90)
+        assertTrue(parts.size >= 2)
+        parts.forEach { assertTrue(it.length <= 95 && it.isNotBlank()) }
+    }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -33,6 +34,7 @@ import app.sutoor.reader.app
 import app.sutoor.reader.data.*
 import app.sutoor.reader.data.Annotation
 import app.sutoor.reader.data.Collection
+import app.sutoor.reader.reader.ReaderActivity
 import app.sutoor.reader.reader.TextActions
 import app.sutoor.reader.ui.glass.*
 import java.text.DateFormat
@@ -132,7 +134,13 @@ fun AboutDocScreen(bookId: Long, onBack: () -> Unit, onRead: (Book) -> Unit, act
                 navigation = { GlassBarIcon(onClick = onBack, contentDescription = stringResource(R.string.back)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.text) } },
                 title = { Text(stringResource(R.string.about_document), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
-                    if (b.format in BookFormat.readable && !b.inTrash) GlassTextAction(stringResource(R.string.read_caps), { onRead(b) })
+                    if (b.format in BookFormat.readable && !b.inTrash) {
+                        GlassTextAction(stringResource(R.string.read_caps), { onRead(b) })
+                        GlassBarIcon(
+                            onClick = { ctx.startActivity(ReaderActivity.intent(ctx, b.id, autoTts = true)) },
+                            contentDescription = stringResource(R.string.read_aloud),
+                        ) { Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = c.accent) }
+                    }
                     Box {
                         GlassBarIcon(onClick = { menu = true }, contentDescription = stringResource(R.string.more)) { Icon(Icons.Default.MoreVert, null, tint = c.text) }
                         GlassMenu(menu, { menu = false }) {

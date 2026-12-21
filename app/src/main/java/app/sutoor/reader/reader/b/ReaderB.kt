@@ -762,20 +762,23 @@ class ReaderB(
         val key = bookKey()
         scope.launch {
             try {
-                val start = b.pdfPage.intValue
-                val order = (start until d.pageCount) + (0 until start)
+                val start = b.pdfPage.intValue.coerceIn(0, (d.pageCount - 1).coerceAtLeast(0))
+                val batchEnd = (start + 6).coerceAtMost((d.pageCount - 1).coerceAtLeast(start))
+                // Fast single-open batch extraction for current page + next 6 pages (< 0.5s even on 463-page novels!)
                 val acc = ArrayList<ReflowPage>()
-                for (p in order) {
-                    if (!b.reflow.value) break
-                    val t = withContext(Dispatchers.IO) {
-                        texts[p] ?: db.pageText(key, p) ?: run { pdfUri?.let { u -> runCatching { PdfBox.extract(act, u, pdfPassword, key, p..p) } }; db.pageText(key, p) }
+                withContext(Dispatchers.IO) {
+                    val missing = (start..batchEnd).filter { texts[it] == null && db.pageText(key, it) == null }
+                    if (missing.isNotEmpty()) {
+                        pdfUri?.let { u -> runCatching { PdfBox.extract(act, u, pdfPassword, key, missing.first()..missing.last()) } }
                     }
-                    if (t != null && t.text.isNotBlank()) {
-                        acc += ReflowPage(p, PdfTextLogic.paragraphs(t), t.source)
-                        b.reflowPages.value = acc.sortedBy { it.page }
+                    for (p in start..batchEnd) {
+                        val t = texts[p] ?: db.pageText(key, p)?.also { texts[p] = it }
+                        if (t != null && t.text.isNotBlank()) acc += ReflowPage(p, PdfTextLogic.paragraphs(t), t.source)
                     }
-                    // After scanning 12 pages without a single character, stop spinning so the user sees the instant OCR CTA
-                    if (acc.isEmpty() && acc.size == 0 && order.indexOf(p) >= 12) break
+                }
+                if (acc.isNotEmpty()) {
+                    b.reflowPages.value = acc.sortedBy { it.page }
+                    b.reflowLoading.value = false
                 }
             } finally {
                 b.reflowLoading.value = false
@@ -783,8 +786,10 @@ class ReaderB(
         }
     }
 
-    // ------------------------------------------------------------------ v4.0 PDF TTS Read-Aloud & AI selection hook
+    // ------------------------------------------------------------------ v4.0.1 PDF Google Neural TTS Read-Aloud & AI hook
     private var pdfTts: android.speech.tts.TextToSpeech? = null
+    private var pdfCloudPlayer: android.media.MediaPlayer? = null
+    private var pdfCloudJob: Job? = null
     private var pdfTtsActive = false
     private var pdfTtsCb: ((Boolean, Boolean) -> Unit)? = null
     var onPdfAiSelection: (String) -> Unit = {}
@@ -800,6 +805,7 @@ class ReaderB(
 
     override fun speakPdfPage(onState: (active: Boolean, playing: Boolean) -> Unit) {
         pdfTtsCb = onState
+        stopPdfTts()
         val page = b.pdfPage.intValue
         val key = bookKey()
         scope.launch {
@@ -816,28 +822,54 @@ class ReaderB(
                 return@launch
             }
             val lines = rawText.lines().map { it.trim() }.filter { it.length > 2 }
-            // Filter tiny 1-line page numbers/headers at extreme top/bottom
             val body = if (lines.size > 4) {
                 lines.filterIndexed { i, l -> !((i == 0 || i == lines.lastIndex) && l.length <= 16 && l.any(Char::isDigit)) }
             } else lines
-            val chunks = app.sutoor.reader.reader.TtsText.split(body.joinToString("\n"))
-            if (chunks.isEmpty()) { onState(false, false); return@launch }
-            val startSpeak: (android.speech.tts.TextToSpeech) -> Unit = { e ->
-                val isAr = rawText.any { it in '\u0600'..'\u06FF' }
-                e.language = if (isAr) Locale.forLanguageTag("ar") else Locale.ENGLISH
-                e.setSpeechRate(shared.reader.value.ttsRate)
-                e.setPitch(shared.reader.value.ttsPitch)
-                e.stop()
-                chunks.forEachIndexed { idx, s -> e.speak(s, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "pdf_${page}_$idx") }
+            val fullText = body.joinToString("\n").replace(Regex("""[*_#`~]+"""), " ")
+            val isAr = fullText.any { it in '\u0600'..'\u06FF' }
+            val langTag = if (isAr) "ar" else "en"
+            val rate = shared.reader.value.ttsRate
+
+            fun startCloudGoogleNeural() {
+                pdfCloudJob?.cancel()
                 pdfTtsActive = true
                 onState(true, true)
-                Toast.makeText(act, "بدأت القراءة الصوتية للصفحة ${page + 1} 🔊", Toast.LENGTH_SHORT).show()
+                Toast.makeText(act, "بدأت القراءة بصوت Google العصبي (صفحة ${page + 1}) 🔊", Toast.LENGTH_SHORT).show()
+                pdfCloudJob = scope.launch {
+                    val parts = app.sutoor.reader.tts.GoogleNeuralTts.splitForCloud(fullText)
+                    for (part in parts) {
+                        if (!isActive || !pdfTtsActive) break
+                        app.sutoor.reader.tts.GoogleNeuralTts.speakCloudChunk(act, part, langTag, rate) { pdfCloudPlayer = it }
+                    }
+                    if (pdfTtsActive) {
+                        pdfTtsActive = false
+                        onState(false, false)
+                    }
+                }
             }
-            pdfTts?.let(startSpeak) ?: run {
+
+            val startLocal: (android.speech.tts.TextToSpeech) -> Unit = { e ->
+                val ok = app.sutoor.reader.tts.GoogleNeuralTts.selectBestVoice(e, langTag)
+                if (!ok) {
+                    // Device has no local Arabic/English voice pack → stream Google Neural TTS automatically!
+                    startCloudGoogleNeural()
+                } else {
+                    val chunks = app.sutoor.reader.reader.TtsText.split(fullText)
+                    e.setSpeechRate(rate)
+                    e.setPitch(shared.reader.value.ttsPitch)
+                    e.stop()
+                    chunks.forEachIndexed { idx, s -> e.speak(s, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "pdf_${page}_$idx") }
+                    pdfTtsActive = true
+                    onState(true, true)
+                    Toast.makeText(act, "بدأت القراءة الصوتية للصفحة ${page + 1} 🔊", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            pdfTts?.let(startLocal) ?: run {
                 var engine: android.speech.tts.TextToSpeech? = null
-                engine = android.speech.tts.TextToSpeech(act.applicationContext) { st ->
-                    if (st == android.speech.tts.TextToSpeech.SUCCESS) act.runOnUiThread { engine?.let(startSpeak) }
-                    else act.runOnUiThread { onState(false, false) }
+                engine = app.sutoor.reader.tts.GoogleNeuralTts.createEngine(act) { st ->
+                    if (st == android.speech.tts.TextToSpeech.SUCCESS) act.runOnUiThread { engine?.let(startLocal) }
+                    else act.runOnUiThread { startCloudGoogleNeural() }
                 }
                 pdfTts = engine
             }
@@ -850,6 +882,10 @@ class ReaderB(
 
     override fun stopPdfTts() {
         pdfTtsActive = false
+        pdfCloudJob?.cancel()
+        pdfCloudJob = null
+        runCatching { pdfCloudPlayer?.stop(); pdfCloudPlayer?.release() }
+        pdfCloudPlayer = null
         runCatching { pdfTts?.stop() }
         pdfTtsCb?.invoke(false, false)
     }

@@ -228,7 +228,7 @@ class TrackDReader(
     private fun loadVoices() {
         val engine = tts?.engine
         if (engine != null) { voices.value = toInfo(engine.voices.orEmpty()); return }
-        if (probe == null) probe = TextToSpeech(activity.applicationContext) { st -> if (st == TextToSpeech.SUCCESS) activity.runOnUiThread { voices.value = toInfo(probe?.voices.orEmpty()) } }
+        if (probe == null) probe = GoogleNeuralTts.createEngine(activity) { st -> if (st == TextToSpeech.SUCCESS) activity.runOnUiThread { voices.value = toInfo(probe?.voices.orEmpty()) } }
     }
 
     private fun toInfo(vs: Collection<android.speech.tts.Voice>): List<VoiceInfo> {

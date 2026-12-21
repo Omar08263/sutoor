@@ -638,11 +638,12 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
             if (config.vertical) {
                 scrollY0 = (scrollY0 + dy).coerceIn(0f, maxScrollY())
-                scrollX0 = (scrollX0 + dx).coerceIn(0f, maxScrollX())
+                // ReadEra-style horizontal lock: when lockZoom is on, vertical scroll NEVER drifts left/right!
+                if (!config.lockZoom) scrollX0 = (scrollX0 + dx).coerceIn(0f, maxScrollX())
                 notifyPage()
             } else {
                 val maxX = maxScrollX()
-                if (zoom > 1.01f && maxX > 0 && slide == 0f && (scrollX0 + dx) in 0f..maxX) scrollX0 += dx
+                if (!config.lockZoom && zoom > 1.01f && maxX > 0 && slide == 0f && (scrollX0 + dx) in 0f..maxX) scrollX0 += dx
                 else slide -= dx
                 scrollY0 = (scrollY0 + dy).coerceIn(0f, maxScrollY())
             }
@@ -651,7 +652,10 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (config.vertical) {
-                scroller.fling(scrollX0.toInt(), scrollY0.toInt(), -vx.toInt(), -vy.toInt(), 0, maxScrollX().toInt(), 0, maxScrollY().toInt())
+                val fx = if (config.lockZoom) 0 else -vx.toInt()
+                val minX = if (config.lockZoom) scrollX0.toInt() else 0
+                val maxX = if (config.lockZoom) scrollX0.toInt() else maxScrollX().toInt()
+                scroller.fling(scrollX0.toInt(), scrollY0.toInt(), fx, -vy.toInt(), minX, maxX, 0, maxScrollY().toInt())
                 postInvalidateOnAnimation(); return true
             }
             if (abs(vx) > abs(vy) && abs(vx) > 600) { settleSlide(if (vx < 0) -1 else 1); return true }

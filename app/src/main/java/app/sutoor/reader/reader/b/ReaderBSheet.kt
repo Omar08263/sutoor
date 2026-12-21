@@ -93,56 +93,12 @@ private fun ActionRow(icon: ImageVector, title: String, sub: String? = null, onC
 @Composable
 private fun RootPage(rb: ReaderBActions, h: ReaderHost) {
     val c = Glass.colors
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val locked = h.ui.screenLocked.value
     Text(stringResource(R.string.b_tools), style = Glass.type.title2, color = c.text, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-        // v4.0 Direct Working Power Tools — visible immediately right inside "أدوات سطور"!
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BChip(locked, {
-                rb.b.sheet.value = false
-                h.toggleScreenLock()
-            }, if (locked) "🔓 فك قفل الشاشة" else "🔒 قفل شاشة الرواية", Modifier.weight(1f))
-            BChip(false, {
-                rb.b.sheet.value = false
-                rb.openFontStudio()
-            }, "🔤 108+ خط", Modifier.weight(1f))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BChip(false, {
-                rb.b.sheet.value = false
-                h.trackD("ai")
-            }, "✨ الذكاء الاصطناعي", Modifier.weight(1f))
-            BChip(h.ui.ttsActive.value, {
-                rb.b.sheet.value = false
-                if (h.ui.ttsActive.value) h.ttsStop() else h.ttsStart()
-            }, if (h.ui.ttsActive.value) "⏹ إيقاف الصوت" else "🔊 قراءة صوتية", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(6.dp))
+    Column(Modifier.padding(horizontal = 8.dp)) {
         NavRow(Icons.Outlined.AutoStories, R.string.b_page_reading, R.string.b_page_reading_sub) { rb.b.sheetPage.value = BPage.READING }
         if (h.ui.isPdf.value) NavRow(Icons.Outlined.PictureAsPdf, R.string.b_page_pdf, R.string.b_page_pdf_sub) { rb.b.sheetPage.value = BPage.PDF }
         NavRow(Icons.Outlined.FormatQuote, R.string.b_page_notes, R.string.b_page_notes_sub) { rb.b.sheetPage.value = BPage.NOTES }
         NavRow(Icons.Outlined.Accessibility, R.string.b_page_access, R.string.b_page_access_sub) { rb.b.sheetPage.value = BPage.ACCESS }
-        Spacer(Modifier.height(4.dp))
-        // Direct gateways to Sutoor Advanced Study Lab, Format Toolkits, and Live Encrypted Community Chat
-        ActionRow(Icons.Default.Bolt, "مختبر القراءة السريعة والدراسة (RSVP · Bionic · SM-2 · الأصوات المحيطية)", "أدوات الدراسة والتركيز ومزج الأصوات مباشرة") {
-            rb.b.sheet.value = false
-            runCatching { ctx.startActivity(app.sutoor.reader.v2.SutoorV2Activity.intent(ctx, 0)) }
-        }
-        ActionRow(Icons.Outlined.Layers, "أدوات الصيغ المتخصصة (+65 صيغة)", "أدوات مخصصة لكل نوع ملف: PDF، EPUB، مانجا، أوفيس، أكواد وترجمات") {
-            rb.b.sheet.value = false
-            runCatching { ctx.startActivity(app.sutoor.reader.v2.SutoorV2Activity.intent(ctx, 1)) }
-        }
-        ActionRow(Icons.Outlined.Forum, "مجتمع سطور والدردشة المشفّرة", "ناقش الكتاب في غرف القراءة أو أرسله لصديق") {
-            rb.b.sheet.value = false
-            runCatching { ctx.startActivity(app.sutoor.reader.community.CommunityActivity.intent(ctx, 1)) }
-        }
     }
 }
 
@@ -185,6 +141,7 @@ private fun ReadingPage(rb: ReaderBActions) {
                     GlassBarIcon(onClick = { rb.removeUserFont(f) }, contentDescription = stringResource(R.string.delete)) { Icon(Icons.Outlined.DeleteOutline, null, tint = Glass.colors.textSecondary) }
                 }
             }
+            ActionRow(Icons.Default.FontDownload, "مكتبة خطوط سطور (+108 خط عربي وعالمي)", "اختر وحمّل أي خط لتطبيقه فوراً على الكتاب") { rb.openFontStudio() }
             ActionRow(Icons.Default.Add, stringResource(R.string.b_add_font), stringResource(R.string.b_add_font_sub)) { rb.pickUserFont() }
         }
     }
@@ -228,6 +185,9 @@ private fun PdfPage(rb: ReaderBActions, h: ReaderHost) {
                 }
                 ActionRow(Icons.AutoMirrored.Outlined.ChromeReaderMode, stringResource(R.string.b_mobile_view), stringResource(if (b.pdfHasText.value) R.string.b_mobile_view_sub else R.string.b_reflow_scanned)) {
                     b.sheet.value = false; rb.openReflow()
+                }
+                ActionRow(Icons.Default.FontDownload, "تغيير خط الرواية (+108 خط)", "يفتح عرض النص المرن بالخط الذي تختاره") {
+                    rb.openFontStudio()
                 }
                 ActionRow(Icons.Outlined.DocumentScanner, stringResource(R.string.b_ocr_page), stringResource(R.string.b_ocr_sub)) {
                     b.sheet.value = false; rb.pdfOcr(b.pdfPage.intValue..b.pdfPage.intValue)

@@ -77,7 +77,7 @@ class ReaderTts(
     /** Start reading [pub] from [from] (null = start of the book). Returns false when content cannot be voiced (e.g. PDF). */
     fun start(pub: Publication, from: Locator?, language: String?): Boolean {
         val content = runCatching { pub.content(from) }.getOrNull() ?: return false
-        if (tts == null) tts = TextToSpeech(context.applicationContext, this)
+        if (tts == null) tts = app.sutoor.reader.tts.GoogleNeuralTts.createEngine(context, this)
         stopSpeech()
         iterator = content.iterator()
         segments.clear(); index = 0
@@ -90,16 +90,25 @@ class ReaderTts(
         return true
     }
 
-    /** Voice for [lang]: the user's chosen voice (per book or default Arabic) when installed, else the locale. */
+    private var useCloudFallback = false
+    private var cloudPlayer: android.media.MediaPlayer? = null
+
+    /** Voice for [lang]: Google Speech Services best voice first, else automatic Google Neural Cloud TTS fallback. */
     private fun applyLanguage(lang: String?) {
         val t = tts ?: return
         if (lang == currentLang && currentLang != null) return
         currentLang = lang
+        useCloudFallback = false
         runCatching {
             val wanted = config().voiceFor(lang)
             val voice = wanted?.takeIf { it.isNotBlank() }?.let { n -> t.voices?.firstOrNull { it.name == n } }
-            if (voice != null) t.voice = voice else lang?.let { t.language = Locale.forLanguageTag(it) }
-        }
+            if (voice != null) {
+                t.voice = voice
+            } else {
+                val ok = app.sutoor.reader.tts.GoogleNeuralTts.selectBestVoice(t, lang ?: "ar")
+                if (!ok) useCloudFallback = true
+            }
+        }.onFailure { useCloudFallback = true }
     }
 
     fun play() {
@@ -148,7 +157,13 @@ class ReaderTts(
 
     private fun publish() = onState(active, playing)
 
-    private fun stopSpeech() { runCatching { tts?.stop() }; waiting.values.toList().forEach { it(Unit) }; waiting.clear() }
+    private fun stopSpeech() {
+        runCatching { tts?.stop() }
+        runCatching { cloudPlayer?.stop(); cloudPlayer?.release() }
+        cloudPlayer = null
+        waiting.values.toList().forEach { it(Unit) }
+        waiting.clear()
+    }
 
     private suspend fun fetchMore(): Boolean {
         val iter = iterator ?: return false
@@ -176,12 +191,22 @@ class ReaderTts(
         return index < segments.size
     }
 
-    private suspend fun speak(text: String) = suspendCancellableCoroutine { cont ->
-        val id = UUID.randomUUID().toString()
-        waiting[id] = { if (cont.isActive) cont.resume(Unit) }
-        cont.invokeOnCancellation { waiting.remove(id); runCatching { tts?.stop() } }
-        val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume().coerceIn(0f, 1f)) }
-        val r = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) ?: TextToSpeech.ERROR
-        if (r != TextToSpeech.SUCCESS) waiting.remove(id)?.invoke(Unit)
+    private suspend fun speak(text: String) {
+        if (useCloudFallback) {
+            val lang = currentLang ?: bookLang ?: if (text.any { it in '\u0600'..'\u06FF' }) "ar" else "en"
+            for (part in app.sutoor.reader.tts.GoogleNeuralTts.splitForCloud(text)) {
+                if (!playing) break
+                app.sutoor.reader.tts.GoogleNeuralTts.speakCloudChunk(context, part, lang, rate) { cloudPlayer = it }
+            }
+            return
+        }
+        suspendCancellableCoroutine { cont ->
+            val id = UUID.randomUUID().toString()
+            waiting[id] = { if (cont.isActive) cont.resume(Unit) }
+            cont.invokeOnCancellation { waiting.remove(id); runCatching { tts?.stop() } }
+            val params = android.os.Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume().coerceIn(0f, 1f)) }
+            val r = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) ?: TextToSpeech.ERROR
+            if (r != TextToSpeech.SUCCESS) waiting.remove(id)?.invoke(Unit)
+        }
     }
 }

@@ -41,20 +41,6 @@ fun ReaderSettingsCard(h: ReaderHost, modifier: Modifier = Modifier, onGeneral: 
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (fixed) R.string.settings_fixed else R.string.settings_reflowable).uppercase(), Modifier.fillMaxWidth().padding(4.dp),
                 style = Glass.type.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = ReadEra.Link, textAlign = TextAlign.Center)
-            // v4.0 Direct Quick Power Actions (always visible at top on BOTH PDF & EPUB!)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val locked = h.ui.screenLocked.value
-                GlassChip(locked, { h.toggleScreenLock() }, if (locked) "🔓 فك القفل" else "🔒 قفل القراءة", Modifier.weight(1f))
-                if (rb != null) GlassChip(false, { rb.openFontStudio() }, "🔤 108+ خط", Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GlassChip(false, { h.trackD("ai") }, "✨ ذكاء سطور", Modifier.weight(1f))
-                if (fixed && rb != null && engine) {
-                    GlassChip(false, { rb.openReflow() }, "📱 نص مرن بالخط", Modifier.weight(1f))
-                } else {
-                    GlassChip(h.ui.ttsActive.value, { if (h.ui.ttsActive.value) h.ttsStop() else h.ttsStart() }, if (h.ui.ttsActive.value) "⏹ إيقاف TTS" else "🔊 قراءة صوتية", Modifier.weight(1f))
-                }
-            }
             val horizontal = stringResource(R.string.flip_horizontal); val vertical = stringResource(R.string.flip_vertical)
             val quick = stringResource(R.string.quick_switch)
             if (!fixed) {

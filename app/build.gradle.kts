@@ -17,8 +17,8 @@ android {
         applicationId = "app.sutoor.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 400 // 4.0.0 — Safqa Luxury & Live Workers AI Edition (ReleaseHardeningTest)
-        versionName = "4.0.0"
+        versionCode = 401 // 4.0.1 — Crisp PDF Day Mode, ReadEra Pan Lock, Google Neural TTS & Clean Native UI
+        versionName = "4.0.1"
         vectorDrawables.useSupportLibrary = true
     }
     signingConfigs {

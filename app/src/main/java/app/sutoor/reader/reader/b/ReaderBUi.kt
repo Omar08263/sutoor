@@ -334,6 +334,15 @@ private fun ReflowScreen(rb: ReaderBActions, h: ReaderHost) {
                 GlassBarIcon(onClick = { rb.openFontStudio() }, contentDescription = "مكتبة الـ 108 خط") {
                     Icon(Icons.Default.FontDownload, null, tint = fg)
                 }
+                GlassBarIcon(onClick = {
+                    val sample = b.reflowPages.value.firstOrNull()?.paragraphs?.joinToString("\n")?.take(1600).orEmpty()
+                    if (sample.isNotBlank()) {
+                        b.reflow.value = false
+                        rb.openPdfSelectionInAi(sample)
+                    }
+                }, contentDescription = stringResource(R.string.translate)) {
+                    Icon(Icons.Default.Translate, null, tint = fg)
+                }
                 GlassBarIcon(onClick = { if (speaking) { tts.value?.stop(); speaking = false } else speak() }, contentDescription = stringResource(R.string.read_aloud)) {
                     Icon(if (speaking) Icons.Default.Stop else Icons.Default.RecordVoiceOver, null, tint = fg)
                 }
