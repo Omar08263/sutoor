@@ -88,6 +88,7 @@ fun ReaderSettingsCard(h: ReaderHost, modifier: Modifier = Modifier, onGeneral: 
                 val dirLabels = mapOf("auto" to stringResource(R.string.dir_auto), "ltr" to stringResource(R.string.dir_ltr), "rtl" to stringResource(R.string.dir_rtl), "vertical" to stringResource(R.string.dir_vertical))
                 GlassDropdown(stringResource(R.string.text_direction), s.direction, dirs, { dirLabels.getValue(it) }, { d -> h.updateSettings { it.copy(direction = d) } })
                 GlassBox(null) { GlassSwitchRow(stringResource(R.string.publisher_styles), s.publisherStyles, { v -> h.updateSettings { it.copy(publisherStyles = v) } }) }
+                if (rb != null) NativeSutoorPowerSwitches(h, rb, bs, isPdf = false)
             } else {
                 GlassDropdown(stringResource(R.string.page_flipping), s.pdfScroll, listOf(true, false), { if (it) vertical else horizontal }, { v -> h.updateSettings { it.copy(pdfScroll = v) } })
                 GlassDropdown(stringResource(R.string.color_mode), s.pdfThemeId, ReaderThemes.all.map { it.id } + "__quick", { if (it == "__quick") quick else ReaderThemes.byId(it).localizedName(ctx) }, { id ->
@@ -105,6 +106,7 @@ fun ReaderSettingsCard(h: ReaderHost, modifier: Modifier = Modifier, onGeneral: 
                     GlassSwitchRow(stringResource(R.string.pdf_lock_zoom), s.pdfLockZoom, { v -> h.updateSettings { it.copy(pdfLockZoom = v) } }, subtitle = if (engine) stringResource(R.string.b_lock_zoom_sub, ((bs?.pdfZoom ?: 1f) * 100).roundToInt()) else off, enabled = engine)
                     if (engine) GlassSwitchRow(stringResource(R.string.b_enhance), bs?.pdfEnhance == true, { v -> rb?.updateB { it.copy(pdfEnhance = v) } }, subtitle = stringResource(R.string.b_enhance_sub))
                 }
+                if (rb != null) NativeSutoorPowerSwitches(h, rb, bs, isPdf = true)
             }
         }
         // Sticky footer: a visible rule (stronger while content continues underneath, e.g. at 200 % font) so rows never
@@ -112,6 +114,75 @@ fun ReaderSettingsCard(h: ReaderHost, modifier: Modifier = Modifier, onGeneral: 
         FooterDivider(strong = scroll.canScrollForward)
         if (rb != null) GlassTextAction(stringResource(R.string.b_more_tools), { rb.b.sheet.value = true }, ReadEra.Link) // [track-b]
         GlassTextAction(stringResource(R.string.general_settings).uppercase(), onGeneral, Glass.colors.text)
+    }
+}
+
+/**
+ * Native Sutoor in-book switches matching the exact visual style of the original settings card (GlassBox + GlassSwitchRow).
+ * Every toggle acts IMMEDIATELY on the open book without leaving the reader or opening Settings!
+ */
+@Composable
+private fun NativeSutoorPowerSwitches(
+    h: ReaderHost,
+    rb: app.sutoor.reader.reader.b.ReaderBActions,
+    bs: app.sutoor.reader.reader.b.ReaderBSettings?,
+    isPdf: Boolean,
+) {
+    val ambient by app.sutoor.reader.v2.AmbientMixerEngine.state.collectAsState()
+    GlassBox(null) {
+        GlassSwitchRow(
+            "القراءة الصوتية (صوت Google)",
+            h.ui.ttsActive.value,
+            { on -> if (on) h.ttsStart() else h.ttsStop() },
+            subtitle = "قراءة فورية للرواية بأحدث صوت عصبي من Google",
+        )
+        if (isPdf) {
+            GlassSwitchRow(
+                "وضع النص المرن (تغيير الخط والترجمة)",
+                rb.b.reflow.value,
+                { on -> if (on) rb.openReflow() else rb.b.reflow.value = false },
+                subtitle = "يعرض نص PDF بخطك المختار من الـ 108 خط مع الترجمة",
+            )
+        }
+        GlassSwitchRow(
+            "القراءة البيونية السريعة",
+            rb.b.bionicMode.value,
+            { on ->
+                rb.b.bionicMode.value = on
+                if (on && isPdf && !rb.b.reflow.value) rb.openReflow()
+            },
+            subtitle = "إبراز بداية كل كلمة لتسريع القراءة والتركيز داخل الكتاب",
+        )
+        GlassSwitchRow(
+            "الأصوات المحيطية للتركيز",
+            ambient.playing,
+            { on -> if (on != ambient.playing) app.sutoor.reader.v2.AmbientMixerEngine.toggle() },
+            subtitle = "صوت مطر هادئ وضوضاء بنية أثناء القراءة بلا إنترنت",
+        )
+        GlassSwitchRow(
+            "مسطرة القراءة والتركيز",
+            bs?.ruler == true,
+            { v -> rb.updateB { it.copy(ruler = v) } },
+            subtitle = "تُبرز السطور التي تقرؤها وتخفّت ما حولها",
+        )
+        GlassSwitchRow(
+            "الضوء الدافئ المريح للعين",
+            bs?.warm == "on",
+            { v -> rb.updateB { it.copy(warm = if (v) "on" else "off") } },
+            subtitle = "مرشّح دافئ يقلل إجهاد العين في القراءة الطويلة",
+        )
+        GlassSwitchRow(
+            "التمرير التلقائي للرواية",
+            rb.b.autoScroll.value,
+            { on -> if (on != rb.b.autoScroll.value) rb.toggleAutoScroll() },
+            subtitle = "يمرّر الصفحات تلقائياً بالسرعة التي تفضلها",
+        )
+        GlassSwitchRow(
+            "قفل شاشة القراءة الكامل",
+            h.ui.screenLocked.value,
+            { on -> if (on != h.ui.screenLocked.value) h.toggleScreenLock() },
+            subtitle = "يخفي القوائم ويمنع اللمسات الجانبية أثناء القراءة",
+        )
     }
 }
 

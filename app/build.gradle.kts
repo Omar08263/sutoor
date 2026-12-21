@@ -17,8 +17,8 @@ android {
         applicationId = "app.sutoor.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 402 // 4.0.2 — Exact ReadEra 2-column AboutDoc, Google Neural TTS, Crisp PDF Day & Pan Lock
-        versionName = "4.0.2"
+        versionCode = 403 // 4.0.3 — All new features as native in-book GlassSwitchRow toggles matching original card
+        versionName = "4.0.3"
         vectorDrawables.useSupportLibrary = true
     }
     signingConfigs {

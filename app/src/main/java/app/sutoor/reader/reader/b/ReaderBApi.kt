@@ -41,6 +41,7 @@ class ReaderBState {
     val reflowPages = mutableStateOf<List<ReflowPage>>(emptyList())
     val reflowLoading = mutableStateOf(false)                  // v4.0 prevents infinite spinner on scanned PDFs
     val fontStudio = mutableStateOf(false)                     // v4.0 108+ Fonts Studio modal sheet
+    val bionicMode = mutableStateOf(false)                     // v4.0.3 live in-book Bionic Reading toggle
     val inkMode = mutableStateOf(false)                        // #41 pen on
     val inkColor = mutableIntStateOf(0xFF1565C0.toInt())
     val inkWidth = mutableFloatStateOf(3f)

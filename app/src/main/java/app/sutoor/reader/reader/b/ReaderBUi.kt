@@ -381,8 +381,23 @@ private fun ReflowScreen(rb: ReaderBActions, h: ReaderHost) {
                         }
                     }
                     items(pg.paragraphs) { para ->
-                        Text(para, color = fg, fontSize = size.sp, lineHeight = (size * rs.lineHeight.toFloat()).sp, fontFamily = activeFont,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Start)
+                        if (b.bionicMode.value) {
+                            val parts = remember(para) { app.sutoor.reader.v2.BionicEngine.transform(para) }
+                            Text(
+                                text = androidx.compose.ui.text.buildAnnotatedString {
+                                    parts.forEach { p ->
+                                        append(androidx.compose.ui.text.AnnotatedString(p.boldPrefix, androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.ExtraBold)))
+                                        append(p.rest)
+                                        append(" ")
+                                    }
+                                },
+                                color = fg, fontSize = size.sp, lineHeight = (size * rs.lineHeight.toFloat()).sp, fontFamily = activeFont,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Start,
+                            )
+                        } else {
+                            Text(para, color = fg, fontSize = size.sp, lineHeight = (size * rs.lineHeight.toFloat()).sp, fontFamily = activeFont,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Start)
+                        }
                     }
                 }
             }
