@@ -1,8 +1,6 @@
 package app.sutoor.reader.reader.formats
 
 import app.sutoor.reader.data.BookFormat
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * Sutoor v3.0 — Per-Format Specialized Toolkits.
@@ -211,16 +209,35 @@ object FormatProcessors {
         return out.toString().trim()
     }
 
-    /** Formats minified JSON into indented human-readable output; returns original text if not valid JSON. */
+    /** Formats minified JSON into indented human-readable output using a pure-Kotlin formatter (works on Android + JVM). */
     fun prettyPrintJson(raw: String): String {
         val t = raw.trim()
-        return runCatching {
-            when {
-                t.startsWith("{") -> JSONObject(t).toString(2)
-                t.startsWith("[") -> JSONArray(t).toString(2)
-                else -> raw
+        if (!t.startsWith("{") && !t.startsWith("[")) return raw
+        val out = StringBuilder(t.length + 32)
+        var indent = 0
+        var inStr = false
+        var escape = false
+        for (ch in t) {
+            if (escape) { out.append(ch); escape = false; continue }
+            if (ch == '\\' && inStr) { out.append(ch); escape = true; continue }
+            if (ch == '"') { inStr = !inStr; out.append(ch); continue }
+            if (inStr) { out.append(ch); continue }
+            when (ch) {
+                '{', '[' -> {
+                    indent++
+                    out.append(ch).append('\n').append("  ".repeat(indent))
+                }
+                '}', ']' -> {
+                    indent = (indent - 1).coerceAtLeast(0)
+                    out.append('\n').append("  ".repeat(indent)).append(ch)
+                }
+                ',' -> out.append(ch).append('\n').append("  ".repeat(indent))
+                ':' -> out.append(": ")
+                ' ', '\n', '\r', '\t' -> Unit
+                else -> out.append(ch)
             }
-        }.getOrDefault(raw)
+        }
+        return out.toString()
     }
 
     data class Heading(val level: Int, val title: String, val lineNumber: Int)
