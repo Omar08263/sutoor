@@ -521,8 +521,8 @@ object CommunityStore {
                         val peerId = if (fromId == uid) toId else fromId
                         val ct = o.optString("ciphertext")
                         val sharedKey = "SUTOOR-E2E-CHAT::${listOf(fromId, toId).sorted().joinToString("::")}"
-                        val plain = runCatching { SecurityCrypto.decrypt(ct, sharedKey, "chat:$fromId:$toId") }
-                            .getOrElse { "رسالة مشفّرة (AES-256-GCM)" }
+                        val plain = runCatching { SecurityCrypto.decrypt(ct, sharedKey, "chat:$fromId:$toId") }.getOrNull()
+                            ?: "رسالة مشفّرة (AES-256-GCM)"
                         val bm = o.optJSONObject("bookMeta")?.let { b ->
                             SharedBookPayload(
                                 transferId = b.optString("transferId"), fileName = b.optString("fileName", "book.epub"),

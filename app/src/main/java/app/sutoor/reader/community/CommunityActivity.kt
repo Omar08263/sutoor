@@ -160,7 +160,7 @@ private fun CommunityHubScreen(
     val syncing by CommunityStore.syncing.collectAsState()
     val lastSyncAt by CommunityStore.lastSyncAt.collectAsState()
     val scope = rememberCoroutineScope()
-    val currentBookTitle = remember { runCatching { ctx.app.repo.books.value.firstOrNull { !it.inTrash && it.lastOpened > 0L }?.title }.getOrNull() }
+    val currentBookTitle = remember { runCatching { ctx.app.repo.books.value.firstOrNull { !it.inTrash && it.lastReadAt > 0L }?.title }.getOrNull() }
 
     LaunchedEffect(account.userId) {
         CommunityStore.syncWithServer(ctx, currentBookTitle)
