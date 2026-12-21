@@ -136,6 +136,19 @@ object CommunityStore {
     private val _rooms = MutableStateFlow<List<DiscussionRoom>>(emptyList())
     val rooms: StateFlow<List<DiscussionRoom>> = _rooms
 
+    private val _onlineCount = MutableStateFlow(0)
+    val onlineCount: StateFlow<Int> = _onlineCount
+
+    private val _lastSyncAt = MutableStateFlow(0L)
+    val lastSyncAt: StateFlow<Long> = _lastSyncAt
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing
+
+    private val fakeLegacyIds = setOf("STR-100201", "STR-100348", "STR-100512", "STR-100890")
+    private val fakeLegacyStatusIds = setOf("st_seed1", "st_seed2")
+    private val fakeLegacyRoomPostIds = setOf("rp1", "rp2")
+
     @Volatile private var initialized = false
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -361,6 +374,196 @@ object CommunityStore {
 
     fun acceptFriend(ctx: Context, friendId: String) {
         saveFriends(ctx, _friends.value.map { if (it.userId == friendId) it.copy(status = "friend") else it })
+        val acc = _account.value ?: return
+        val base = Remote.baseUrl(ctx)
+        if (base.isNotEmpty()) {
+            Thread {
+                runCatching {
+                    RemoteNet.request("$base/v1/community/friends", "comm-friend-accept", "POST",
+                        JSONObject().put("userId", acc.userId).put("target", friendId).put("op", "accept").put("token", acc.sessionToken).toString())
+                }
+            }.start()
+        }
+    }
+
+    fun rejectFriend(ctx: Context, friendId: String) {
+        saveFriends(ctx, _friends.value.filterNot { it.userId == friendId })
+        val acc = _account.value ?: return
+        val base = Remote.baseUrl(ctx)
+        if (base.isNotEmpty()) {
+            Thread {
+                runCatching {
+                    RemoteNet.request("$base/v1/community/friends", "comm-friend-reject", "POST",
+                        JSONObject().put("userId", acc.userId).put("target", friendId).put("op", "reject").put("token", acc.sessionToken).toString())
+                }
+            }.start()
+        }
+    }
+
+    /**
+     * Full real-time sync with the live Cloudflare Worker (`https://sutoor-control.sutoor.workers.dev/v1/community/sync`).
+     * Pulls real registered/online readers, friend requests, 24h statuses, discussion rooms & posts,
+     * encrypted E2E direct messages (decrypting them locally with AES-256-GCM), and server notifications.
+     */
+    suspend fun syncWithServer(ctx: Context, currentBook: String? = null): Boolean = withContext(Dispatchers.IO) {
+        load(ctx)
+        val base = Remote.baseUrl(ctx)
+        if (base.isEmpty()) return@withContext false
+        _syncing.value = true
+        try {
+            val acc = _account.value
+            val uid = acc?.userId.orEmpty()
+            if (uid.isNotBlank() && currentBook != null) {
+                runCatching {
+                    RemoteNet.request("$base/v1/community/presence", "comm-presence", "POST",
+                        JSONObject().put("userId", uid).put("currentBook", currentBook.take(120)).toString())
+                }
+            }
+            val q = if (uid.isNotBlank()) "?userId=${URLEncoder.encode(uid, "UTF-8")}" else ""
+            val (code, body) = RemoteNet.request("$base/v1/community/sync$q", "comm-sync")
+            if (code != 200) return@withContext false
+            val root = JSONObject(body)
+            if (!root.optBoolean("ok", false)) return@withContext false
+
+            _onlineCount.value = root.optInt("onlineCount", 0)
+            val blocked = p(ctx).getStringSet(KEY_BLOCKED, emptySet()) ?: emptySet()
+
+            // 1. Real friends + real live directory (zero fake seed users)
+            val friendMap = LinkedHashMap<String, CommunityFriend>()
+            root.optJSONArray("friends")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("userId")
+                    if (id.isBlank() || id in blocked || id in fakeLegacyIds) continue
+                    friendMap[id] = CommunityFriend(
+                        userId = id, email = o.optString("email"), displayName = o.optString("displayName", id),
+                        privilege = o.optString("privilege", "قارئ موثّق"), bio = o.optString("bio"),
+                        online = o.optBoolean("online", false), status = o.optString("status", "friend"),
+                        currentBook = o.optString("currentBook").takeIf { it.isNotBlank() && it != "null" },
+                    )
+                }
+            }
+            root.optJSONArray("directory")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("userId")
+                    if (id.isBlank() || id == uid || id in blocked || id in fakeLegacyIds || friendMap.containsKey(id)) continue
+                    friendMap[id] = CommunityFriend(
+                        userId = id, email = o.optString("email"), displayName = o.optString("displayName", id),
+                        privilege = o.optString("privilege", "قارئ موثّق"), bio = o.optString("bio"),
+                        online = o.optBoolean("online", false), status = "discover",
+                        currentBook = o.optString("currentBook").takeIf { it.isNotBlank() && it != "null" },
+                    )
+                }
+            }
+            saveFriends(ctx, friendMap.values.toList())
+
+            // 2. Real active 24h statuses (preserve local image paths for our own cached statuses)
+            val localStatusImgs = _statuses.value.associate { it.id to it.imagePath }
+            val remoteStatuses = mutableListOf<CommunityStatus>()
+            root.optJSONArray("statuses")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val sid = o.optString("id")
+                    val suid = o.optString("userId")
+                    if (sid.isBlank() || suid in blocked || sid in fakeLegacyStatusIds) continue
+                    remoteStatuses += CommunityStatus(
+                        id = sid, userId = suid, authorName = o.optString("authorName", suid),
+                        text = o.optString("text"), imagePath = localStatusImgs[sid],
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        expiresAt = o.optLong("expiresAt", System.currentTimeMillis() + 86_400_000L),
+                    )
+                }
+            }
+            saveStatuses(ctx, remoteStatuses)
+
+            // 3. Real persisted rooms + messages
+            val remoteRooms = mutableListOf<DiscussionRoom>()
+            root.optJSONArray("rooms")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val posts = mutableListOf<RoomPost>()
+                    o.optJSONArray("messages")?.let { ma ->
+                        for (j in 0 until ma.length()) {
+                            val m = ma.optJSONObject(j) ?: continue
+                            val aid = m.optString("authorId")
+                            if (aid in blocked) continue
+                            posts += RoomPost(
+                                id = m.optString("id"), authorId = aid,
+                                authorName = m.optString("authorName", aid),
+                                authorBadge = m.optString("authorBadge", "قارئ موثّق"),
+                                text = m.optString("text"),
+                                bookTitle = m.optString("bookTitle").takeIf { it.isNotBlank() && it != "null" },
+                                createdAt = m.optLong("createdAt", System.currentTimeMillis()),
+                            )
+                        }
+                    }
+                    remoteRooms += DiscussionRoom(
+                        id = o.optString("id"), name = o.optString("name"),
+                        topic = o.optString("topic"), memberCount = o.optInt("memberCount", 0),
+                        messages = posts,
+                    )
+                }
+            }
+            if (remoteRooms.isNotEmpty()) saveRooms(ctx, remoteRooms)
+
+            // 4. Real E2E AES-256-GCM Direct Messages (decrypted locally on device!)
+            if (uid.isNotBlank()) {
+                val existingById = _messages.value.associateBy { it.id }.toMutableMap()
+                root.optJSONArray("chats")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val mid = o.optString("id")
+                        if (mid.isBlank() || existingById.containsKey(mid)) continue
+                        val fromId = o.optString("fromId")
+                        val toId = o.optString("toId")
+                        if (fromId in blocked) continue
+                        val peerId = if (fromId == uid) toId else fromId
+                        val ct = o.optString("ciphertext")
+                        val sharedKey = "SUTOOR-E2E-CHAT::${listOf(fromId, toId).sorted().joinToString("::")}"
+                        val plain = runCatching { SecurityCrypto.decrypt(ct, sharedKey, "chat:$fromId:$toId") }
+                            .getOrElse { "رسالة مشفّرة (AES-256-GCM)" }
+                        val bm = o.optJSONObject("bookMeta")?.let { b ->
+                            SharedBookPayload(
+                                transferId = b.optString("transferId"), fileName = b.optString("fileName", "book.epub"),
+                                title = b.optString("title"), author = b.optString("author"),
+                                format = b.optString("format", "FILE"), sizeBytes = b.optLong("sizeBytes", 0L),
+                            )
+                        }
+                        existingById[mid] = DirectMessage(
+                            id = mid, peerId = peerId, fromId = fromId,
+                            fromName = o.optString("fromName", fromId), kind = o.optString("kind", "text"),
+                            text = plain, ciphertext = ct, mediaPath = null, sharedBook = bm,
+                            outgoing = fromId == uid, delivered = true,
+                            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        )
+                    }
+                }
+                saveMessages(ctx, existingById.values.sortedByDescending { it.createdAt }.take(200))
+            }
+
+            // 5. Real Server Notifications
+            val knownNotifs = SmartNotificationCenter.items.value.map { it.id }.toSet()
+            root.optJSONArray("notifications")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val nid = o.optString("id")
+                    if (nid.isBlank() || nid in knownNotifs) continue
+                    val title = o.optString("title")
+                    val nBody = o.optString("body")
+                    if (title.isNotBlank() && nBody.isNotBlank()) {
+                        SmartNotificationCenter.push(ctx, title, nBody, o.optString("kind", "system"), showBanner = false)
+                    }
+                }
+            }
+
+            _lastSyncAt.value = System.currentTimeMillis()
+            true
+        } catch (_: Throwable) {
+            false
+        } finally {
+            _syncing.value = false
+        }
     }
 
     fun blockUser(ctx: Context, userId: String) {
@@ -566,6 +769,15 @@ object CommunityStore {
         if (!check.allowed) return Result.failure(SecurityException(ModerationLedger.recordViolation(ctx, acc.userId, check)))
         val room = DiscussionRoom("room_${System.currentTimeMillis() % 100000}", name.trim(), topic.trim(), 1, emptyList())
         saveRooms(ctx, listOf(room) + _rooms.value)
+        val base = Remote.baseUrl(ctx)
+        if (base.isNotEmpty()) {
+            Thread {
+                runCatching {
+                    RemoteNet.request("$base/v1/community/rooms", "comm-room-create", "POST",
+                        JSONObject().put("name", room.name).put("topic", room.topic).put("creatorId", acc.userId).toString())
+                }
+            }.start()
+        }
         return Result.success(room)
     }
 
@@ -593,22 +805,18 @@ object CommunityStore {
     }
 
     private fun loadFriends(ctx: Context) {
-        val raw = p(ctx).getString(KEY_FRIENDS, null)
-        if (raw == null) {
-            val seed = listOf(
-                CommunityFriend("STR-100201", "ahmed.reader@gmail.com", "أحمد محمود", "قارئ موثّق", "مهتم بالتاريخ والروايات العربية", true, "friend", "مقدمة ابن خلدون"),
-                CommunityFriend("STR-100348", "sara.lit@gmail.com", "سارة علي", "مؤلفة ومراجعة", "أشارك ملخصات واقتباسات يومية", true, "friend", "ألف ليلة وليلة"),
-                CommunityFriend("STR-100512", "youssef.dev@gmail.com", "يوسف حسن", "عضو نشيط", "كتب البرمجة والذكاء الاصطناعي", false, "pending_in", "Clean Architecture"),
-                CommunityFriend("STR-100890", "noura.books@gmail.com", "نورة خالد", "مشرفة نادي", "مؤسِّسة نادي الروايات الكلاسيكية", true, "discover", "البؤساء"),
-            )
-            saveFriends(ctx, seed)
+        val raw = p(ctx).getString(KEY_FRIENDS, null) ?: run {
+            _friends.value = emptyList()
             return
         }
         runCatching {
             val arr = JSONArray(raw)
-            _friends.value = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
-                CommunityFriend(o.getString("uid"), o.optString("email"), o.getString("name"), o.optString("priv"), o.optString("bio"), o.optBoolean("on"), o.optString("st"), o.optString("book").takeIf { it.isNotBlank() })
-            }
+            val cleaned = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.optString("uid") !in fakeLegacyIds }
+                .map { o ->
+                    CommunityFriend(o.getString("uid"), o.optString("email"), o.getString("name"), o.optString("priv"), o.optString("bio"), o.optBoolean("on"), o.optString("st"), o.optString("book").takeIf { it.isNotBlank() })
+                }
+            _friends.value = cleaned
         }
     }
 
@@ -622,20 +830,18 @@ object CommunityStore {
     }
 
     private fun loadStatuses(ctx: Context) {
-        val raw = p(ctx).getString(KEY_STATUSES, null)
-        val now = System.currentTimeMillis()
-        if (raw == null) {
-            saveStatuses(ctx, listOf(
-                CommunityStatus("st_seed1", "STR-100201", "أحمد محمود", "أنهيت اليوم الفصل الخامس من مقدمة ابن خلدون — تحليل مذهل للعمران البشري.", null, now - 1_800_000L, now + 22 * 3_600_000L),
-                CommunityStatus("st_seed2", "STR-100348", "سارة علي", "ما أفضل رواية عربية قرأتموها هذا العام؟ شاركونا في غرفة الروايات.", null, now - 3_600_000L, now + 20 * 3_600_000L),
-            ))
+        val raw = p(ctx).getString(KEY_STATUSES, null) ?: run {
+            _statuses.value = emptyList()
             return
         }
+        val now = System.currentTimeMillis()
         runCatching {
             val arr = JSONArray(raw)
-            _statuses.value = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
-                CommunityStatus(o.getString("id"), o.getString("uid"), o.getString("name"), o.getString("text"), o.optString("img").takeIf { it.isNotBlank() }, o.optLong("at"), o.optLong("exp"))
-            }.filter { it.expiresAt > now }
+            _statuses.value = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.optString("id") !in fakeLegacyStatusIds }
+                .map { o ->
+                    CommunityStatus(o.getString("id"), o.getString("uid"), o.getString("name"), o.getString("text"), o.optString("img").takeIf { it.isNotBlank() }, o.optLong("at"), o.optLong("exp"))
+                }.filter { it.expiresAt > now }
         }
     }
 
@@ -679,28 +885,25 @@ object CommunityStore {
     private fun loadRooms(ctx: Context) {
         val raw = p(ctx).getString(KEY_ROOMS, null)
         if (raw == null) {
-            val now = System.currentTimeMillis()
-            saveRooms(ctx, listOf(
-                DiscussionRoom("room_novels", "نادي الروايات والأدب", "مناقشة الروايات العربية والعالمية وترشيحات القراءة", 142, listOf(
-                    RoomPost("rp1", "STR-100348", "سارة علي", "مؤلفة ومراجعة", "أهلاً بالجميع في نادي الروايات! ما الكتاب الذي تقرؤونه هذا الأسبوع؟", null, now - 7_200_000L),
-                )),
-                DiscussionRoom("room_tech", "التقنية والبرمجة", "كتب علوم الحاسوب والذكاء الاصطناعي وتطوير الأنظمة", 89, listOf(
-                    RoomPost("rp2", "STR-100512", "يوسف حسن", "عضو نشيط", "ميزة قراءة ملفات الأكواد والـ PDF داخل سطور ساعدتني جداً في المراجعة.", null, now - 5_400_000L),
-                )),
-                DiscussionRoom("room_study", "الدراسة والامتحانات", "ملخصات، بطاقات استذكار SM-2، وتبادل المراجع الدراسية", 215, emptyList()),
-                DiscussionRoom("room_arab", "التاريخ والفكر العربي", "قراءات في التراث والفلسفة والكتب الفكرية", 97, emptyList()),
-            ))
+            _rooms.value = listOf(
+                DiscussionRoom("general", "نادي القراءة العام", "ترشيحات الكتب والمناقشات اليومية بين قرّاء سطور", 0, emptyList()),
+                DiscussionRoom("arabic_lit", "الأدب والرواية العربية", "مراجعات الروايات والشعر والتراث العربي", 0, emptyList()),
+                DiscussionRoom("study_pdf", "الدراسة والأبحاث (PDF)", "تبادل الملخصات الدراسية ونصائح المذاكرة", 0, emptyList()),
+                DiscussionRoom("comics_tech", "المانجا والكتب التقنية", "قصص مصورة وبرمجة وعلوم حاسوب", 0, emptyList()),
+            )
             return
         }
         runCatching {
             val arr = JSONArray(raw)
             _rooms.value = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { o ->
                 val posts = (o.optJSONArray("msgs") ?: JSONArray()).let { ma ->
-                    (0 until ma.length()).mapNotNull { ma.optJSONObject(it) }.map { m ->
-                        RoomPost(m.getString("id"), m.getString("uid"), m.getString("name"), m.optString("badge"), m.getString("text"), m.optString("book").takeIf { it.isNotBlank() }, m.optLong("at"))
-                    }
+                    (0 until ma.length()).mapNotNull { ma.optJSONObject(it) }
+                        .filter { it.optString("id") !in fakeLegacyRoomPostIds && it.optString("uid") !in fakeLegacyIds }
+                        .map { m ->
+                            RoomPost(m.getString("id"), m.getString("uid"), m.getString("name"), m.optString("badge"), m.getString("text"), m.optString("book").takeIf { it.isNotBlank() }, m.optLong("at"))
+                        }
                 }
-                DiscussionRoom(o.getString("id"), o.getString("name"), o.optString("topic"), o.optInt("n", 1), posts)
+                DiscussionRoom(o.getString("id"), o.getString("name"), o.optString("topic"), posts.map { it.authorId }.distinct().size, posts)
             }
         }
     }

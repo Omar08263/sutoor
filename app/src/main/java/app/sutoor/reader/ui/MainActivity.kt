@@ -39,7 +39,6 @@ import app.sutoor.reader.ui.glass.GlassTextAction
 import app.sutoor.reader.ui.glass.Glass
 import app.sutoor.reader.community.CommunityStore
 import app.sutoor.reader.community.SmartBannerHost
-import app.sutoor.reader.v2.GoogleSyncMessenger
 import app.sutoor.reader.v2.SecurityShield
 import kotlinx.coroutines.launch
 
@@ -82,7 +81,6 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         hasAccess.value = app.library.hasAllFilesAccess()
         firstRun.value = !app.prefs.onboarded
-        GoogleSyncMessenger.load(this)
         CommunityStore.load(this)
         SecurityShield.applyWindowShield(this)
         setContent {

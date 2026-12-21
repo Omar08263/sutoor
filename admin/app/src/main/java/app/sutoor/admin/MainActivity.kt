@@ -23,6 +23,7 @@ import androidx.fragment.app.FragmentActivity
 import app.sutoor.admin.ui.AdminRoot
 import app.sutoor.admin.ui.LocalAr
 import app.sutoor.admin.ui.LocalState
+import app.sutoor.admin.ui.glass.AdminThemes
 import app.sutoor.admin.ui.glass.GlassTheme
 import java.util.Locale
 
@@ -40,6 +41,8 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val s = state
+            val activeTheme = AdminThemes.byId(s.themeId)
+            val isDark = activeTheme.colors.dark
             val ar = when (s.lang) { "ar" -> true; "en" -> false; else -> Locale.getDefault().language != "en" }
             val view = LocalView.current
             SideEffect {
@@ -51,12 +54,12 @@ class MainActivity : FragmentActivity() {
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
                     WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = !s.dark
-                        isAppearanceLightNavigationBars = !s.dark
+                        isAppearanceLightStatusBars = !isDark
+                        isAppearanceLightNavigationBars = !isDark
                     }
                 }
             }
-            GlassTheme(dark = s.dark, family = cairo) {
+            GlassTheme(dark = isDark, family = cairo, colors = activeTheme.colors) {
                 CompositionLocalProvider(LocalAr provides ar, LocalState provides s, LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     LaunchedEffect(s.message) { s.message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); s.message = null } }
                     AdminRoot(onBiometric = { title, ok -> biometric(title, ok) }, biometricAvailable = biometricAvailable())

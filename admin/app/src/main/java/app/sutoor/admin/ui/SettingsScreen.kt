@@ -1,10 +1,20 @@
 package app.sutoor.admin.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,8 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.sutoor.admin.BuildConfig
+import app.sutoor.admin.ui.glass.AdminThemes
 import app.sutoor.admin.ui.glass.E3
 import app.sutoor.admin.ui.glass.Glass
 import app.sutoor.admin.ui.glass.GlassListRow
@@ -122,11 +135,32 @@ fun SettingsScreen(onClose: () -> Unit) {
             }
         }
         item {
-            Panel(t("المظهر واللغة", "Look & language"), E3.ArtistPalette) {
+            Panel(t("المظهر والثيمات المتكاملة واللغة", "Themes, look & language"), E3.ArtistPalette) {
                 GlassSegmented(listOf(t("تلقائي", "Auto"), "العربية", "English"), listOf("auto", "ar", "en").indexOf(s.lang).coerceAtLeast(0), { s.setLanguage(listOf("auto", "ar", "en")[it]) })
-                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("الوضع الداكن (غرفة التحكم)", "Dark (control room)"), style = Glass.type.callout, modifier = Modifier.weight(1f))
-                    GlassToggle(s.dark, { s.setDarkMode(it) })
+                Spacer(Modifier.height(10.dp))
+                Text(t("ثيمات لوحة سطور الجذرية (تُغيّر الخلفية والبطاقات والأشرطة بالكامل)", "Radical panel themes (transforms backgrounds, cards & bars)"), style = Glass.type.footnote, color = Glass.colors.textSecondary)
+                Spacer(Modifier.height(8.dp))
+                val isAr = LocalAr.current
+                AdminThemes.all.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { th ->
+                            val selected = s.themeId == th.id
+                            Row(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (selected) Glass.colors.accent.copy(alpha = 0.18f) else Glass.colors.tintThin)
+                                    .border(if (selected) 1.5.dp else 0.8.dp, if (selected) Glass.colors.accent else Glass.colors.separator, RoundedCornerShape(14.dp))
+                                    .clickable { s.setTheme(th.id, th.colors.dark) }
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(22.dp).clip(CircleShape).background(th.swatchBg).border(2.dp, th.swatchAccent, CircleShape))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (isAr) th.nameAr else th.nameEn, style = Glass.type.footnote, color = Glass.colors.text, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

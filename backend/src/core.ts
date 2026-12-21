@@ -16,7 +16,7 @@ export interface Env {
   AI_MODEL?: string;
 }
 
-export const API_VERSION = "2026-11-14.v2-1";
+export const API_VERSION = "2026-12-21.v3-0";
 const SKEW_MS = 5 * 60_000;
 const REAUTH_MS = 5 * 60_000;
 const MAX_GRANT_MS = 30 * 24 * 3600_000;
@@ -47,10 +47,11 @@ export const DEFAULT_CONFIG = {
     ai: true, sync: true, ocr: true, ttsVoices: true, broadcasts: true, converters: true, metrics: true, dictionary: true,
     bionic: true, rsvp: true, srs: true, timeCapsule: true, messenger: true, googleSync: true, celebrations: true,
     ambientMixer: true, citations: true, allFormats: true, securityShield: true,
+    formatToolkits: true, communityLive: true, moderationV3: true, pdfFastPreview: true,
   },
   overrides: [] as Array<{ flag: string; value: boolean; minVc?: number; maxVc?: number; tier?: string }>,
   minSupportedVc: 1,
-  latestVc: 210,
+  latestVc: 300,
   configTtlSec: 3600,
   aiQuota: { free: 3, plus: 60 },
 };
@@ -226,7 +227,7 @@ export class Core {
       const messages = this.listDocs<Json>("e2emsgs").filter((x) => x.to === email).slice(0, 60);
       return json({ ok: true, messages });
     }
-    // v2.1 Community Auth, Profiles, Statuses, Rooms, E2E Chat, Book Relay & Moderation Reports
+    // v3.0 Live Community Auth, Presence, Directory, Friends, Statuses, Rooms, E2E Chat, Book Relay, Notifications & Sync
     if ((p === "/v1/auth/google" || p === "/v1/auth/email") && req.method === "POST") {
       const ip = req.headers.get("cf-connecting-ip") ?? "local";
       if (this.limited("auth:" + ip, 25)) return json({ ok: false, error: "rate_limited" }, 429);
@@ -235,54 +236,176 @@ export class Core {
       if (!email.includes("@") || !email.split("@")[1]?.includes(".")) return err(400, "bad_email");
       const existing = this.getDoc<Json>("cusers", email);
       const userId = String(existing?.userId ?? body.userId ?? ("STR-" + (parseInt((await sha256hex("SUTOOR-ID:" + email)).slice(0, 8), 16) % 900000 + 100000)));
-      const token = "st21_" + randomToken(24);
+      const token = "st30_" + randomToken(24);
+      const isGoogle = p.endsWith("google") || String(body.provider ?? "") === "google";
       const rec = {
         userId,
         email,
         displayName: String(body.displayName ?? existing?.displayName ?? email.split("@")[0]).slice(0, 60),
-        provider: String(body.provider ?? (p.endsWith("google") ? "google" : "email")),
-        bio: String(existing?.bio ?? ""),
+        provider: isGoogle ? "google" : "email",
+        privilege: String(existing?.privilege ?? (isGoogle ? "حساب Google موثّق" : "قارئ موثّق")),
+        bio: String(existing?.bio ?? "أقرأ وأشارك المعرفة في مجتمع سطور."),
+        currentBook: String(existing?.currentBook ?? ""),
         tokenHash: await sha256hex(token),
         banned: Boolean(existing?.banned ?? false),
         mutedUntil: Number(existing?.mutedUntil ?? 0),
+        createdAt: Number(existing?.createdAt ?? this.now()),
         lastSeen: this.now(),
       };
       this.writeDoc("cusers", email, rec);
-      this.bump("v21_auth");
-      return json({ ok: true, userId, email, sessionToken: token, banned: rec.banned, serverTime: this.now() });
+      this.bump("v3_auth");
+      return json({
+        ok: true, userId, email, displayName: rec.displayName, privilege: rec.privilege, bio: rec.bio,
+        sessionToken: token, banned: rec.banned, mutedUntil: rec.mutedUntil, serverTime: this.now(),
+      });
+    }
+    if (p === "/v1/community/presence" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const uid = String(body.userId ?? "").slice(0, 32);
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
+      if (u) {
+        const curBook = body.currentBook !== undefined ? String(body.currentBook ?? "").slice(0, 120) : String(u.currentBook ?? "");
+        this.writeDoc("cusers", u.email, { ...u, currentBook: curBook, lastSeen: this.now() });
+      }
+      const cutoff = this.now() - 180_000;
+      const onlineCount = this.listDocs<Json>("cusers").filter((x) => !x.banned && Number(x.lastSeen ?? 0) >= cutoff).length;
+      return json({ ok: true, onlineCount, serverTime: this.now() });
     }
     if (p === "/v1/community/profile" && req.method === "PUT") {
       const body = (await req.json().catch(() => ({}))) as Json;
       const uid = String(body.userId ?? "").slice(0, 32);
       const u = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
       if (u) {
-        this.writeDoc("cusers", u.email, { ...u, displayName: String(body.displayName ?? u.displayName).slice(0, 60), bio: String(body.bio ?? u.bio).slice(0, 200), lastSeen: this.now() });
+        this.writeDoc("cusers", u.email, {
+          ...u,
+          displayName: String(body.displayName ?? u.displayName).slice(0, 60),
+          bio: String(body.bio ?? u.bio).slice(0, 200),
+          currentBook: body.currentBook !== undefined ? String(body.currentBook ?? "").slice(0, 120) : String(u.currentBook ?? ""),
+          lastSeen: this.now(),
+        });
       }
       return json({ ok: true });
     }
-    if (p === "/v1/community/statuses" && req.method === "POST") {
-      const body = (await req.json().catch(() => ({}))) as Json;
-      const id = "st_" + randomToken(8);
-      this.writeDoc("cstatuses", id, { id, userId: String(body.userId ?? "").slice(0, 32), authorName: String(body.authorName ?? "").slice(0, 60), text: String(body.text ?? "").slice(0, 260), createdAt: this.now(), expiresAt: this.now() + DAY_MS });
-      return json({ ok: true, id });
+    if (p === "/v1/community/directory" && req.method === "GET") {
+      const selfId = (url.searchParams.get("userId") ?? "").trim();
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      return json({ ok: true, users: this.communityDirectory(selfId, q), serverTime: this.now() });
+    }
+    if (p === "/v1/community/friends" && req.method === "GET") {
+      const uid = (url.searchParams.get("userId") ?? "").trim();
+      return json({ ok: true, friends: this.communityFriendsFor(uid), serverTime: this.now() });
     }
     if (p === "/v1/community/friends" && req.method === "POST") {
       const body = (await req.json().catch(() => ({}))) as Json;
-      const id = "fr_" + randomToken(8);
-      this.writeDoc("cfriends", id, { id, userId: String(body.userId ?? "").slice(0, 32), target: String(body.target ?? "").slice(0, 120), createdAt: this.now() });
-      return json({ ok: true, id });
+      const uid = String(body.userId ?? "").trim().slice(0, 32);
+      const targetRaw = String(body.target ?? "").trim().slice(0, 120);
+      const op = String(body.op ?? "request").slice(0, 16);
+      if (!uid || !targetRaw) return err(400, "bad_friend_request");
+      const allUsers = this.listDocs<Json>("cusers");
+      const targetUser = allUsers.find((x) => x.userId.toLowerCase() === targetRaw.toLowerCase() || String(x.email ?? "").toLowerCase() === targetRaw.toLowerCase());
+      const targetId = targetUser ? String(targetUser.userId) : targetRaw.toUpperCase();
+      if (targetId === uid) return err(400, "cannot_add_self");
+      const pairKey = [uid, targetId].sort().join("__");
+      const existing = this.getDoc<Json>("cfriends", pairKey);
+      if (op === "remove" || op === "reject") {
+        this.writeDoc("cfriends", pairKey, null);
+        return json({ ok: true, status: "removed" });
+      }
+      if (op === "accept" && existing) {
+        const next = { ...existing, status: "friend", updatedAt: this.now() };
+        this.writeDoc("cfriends", pairKey, next);
+        return json({ ok: true, id: pairKey, status: "friend" });
+      }
+      const next = {
+        id: pairKey, a: uid, b: targetId, requester: uid,
+        status: existing?.status === "friend" ? "friend" : "pending",
+        createdAt: existing?.createdAt ?? this.now(), updatedAt: this.now(),
+      };
+      this.writeDoc("cfriends", pairKey, next);
+      const me = allUsers.find((x) => x.userId === uid);
+      this.writeDoc("cnotifs", "ntf_fr_" + randomToken(6), {
+        id: "ntf_fr_" + randomToken(6), target: targetId,
+        title: "طلب صداقة جديد في سطور",
+        body: `${me?.displayName ?? uid} أرسل لك طلب صداقة (${uid}).`,
+        kind: "friend", createdAt: this.now(),
+      });
+      return json({ ok: true, id: pairKey, status: next.status, resolvedUserId: targetId, found: Boolean(targetUser) });
+    }
+    if (p === "/v1/community/statuses" && req.method === "GET") {
+      const now = this.now();
+      const statuses = this.listDocs<Json>("cstatuses").filter((s) => Number(s.expiresAt ?? 0) > now).slice(0, 60);
+      return json({ ok: true, statuses, serverTime: now });
+    }
+    if (p === "/v1/community/statuses" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const uid = String(body.userId ?? "").slice(0, 32);
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
+      if (u?.banned || Number(u?.mutedUntil ?? 0) > this.now()) return err(403, "user_restricted");
+      const text = String(body.text ?? "").trim().slice(0, 260);
+      if (!text) return err(400, "empty_status");
+      const id = "st_" + randomToken(8);
+      const st = { id, userId: uid, authorName: String(body.authorName ?? u?.displayName ?? uid).slice(0, 60), text, createdAt: this.now(), expiresAt: this.now() + DAY_MS };
+      this.writeDoc("cstatuses", id, st);
+      return json({ ok: true, id, status: st });
+    }
+    if (p === "/v1/community/rooms" && req.method === "GET") {
+      return json({ ok: true, rooms: this.communityRooms(), serverTime: this.now() });
+    }
+    if (p === "/v1/community/rooms" && req.method === "POST") {
+      const body = (await req.json().catch(() => ({}))) as Json;
+      const name = String(body.name ?? "").trim().slice(0, 60);
+      const topic = String(body.topic ?? "").trim().slice(0, 140);
+      if (name.length < 2) return err(400, "bad_room_name");
+      const id = "room_" + randomToken(6).toLowerCase();
+      const room = { id, name, topic: topic || "نقاش قرّاء سطور", creatorId: String(body.creatorId ?? "").slice(0, 32), createdAt: this.now() };
+      this.writeDoc("crooms", id, room);
+      return json({ ok: true, room: { ...room, memberCount: 1, messages: [] } });
+    }
+    if (p === "/v1/community/chat/inbox" && req.method === "GET") {
+      const uid = (url.searchParams.get("userId") ?? "").trim();
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const messages = this.listDocs<Json>("cchats")
+        .filter((m) => (m.fromId === uid || m.toId === uid) && Number(m.createdAt ?? 0) >= since)
+        .slice(0, 120);
+      return json({ ok: true, messages, serverTime: this.now() });
     }
     if (p === "/v1/community/chat/send" && req.method === "POST") {
       const body = (await req.json().catch(() => ({}))) as Json;
+      const fromId = String(body.fromId ?? "").slice(0, 32);
+      const toId = String(body.toId ?? "").slice(0, 32);
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === fromId);
+      if (u?.banned || Number(u?.mutedUntil ?? 0) > this.now()) return err(403, "user_restricted");
       const ct = String(body.ciphertext ?? "");
       if (!ct.startsWith("STV2:") || ct.length > 750_000) return err(400, "e2e_ciphertext_required");
       const id = String(body.id ?? "dm_" + randomToken(8)).slice(0, 64);
+      let bookMeta: Json | null = null;
       if (body.book && typeof body.book === "object") {
         const tid = String(body.book.transferId ?? "bk_" + randomToken(8)).slice(0, 64);
-        this.writeDoc("shared_books", tid, { transferId: tid, fileName: String(body.book.fileName ?? "book.epub").slice(0, 120), title: String(body.book.title ?? "").slice(0, 140), author: String(body.book.author ?? "").slice(0, 100), format: String(body.book.format ?? "FILE").slice(0, 12), sizeBytes: Number(body.book.sizeBytes ?? 0), dataB64: String(body.book.dataB64 ?? "").slice(0, 520_000), createdAt: this.now() });
+        const bookDoc = {
+          transferId: tid,
+          fileName: String(body.book.fileName ?? "book.epub").slice(0, 120),
+          title: String(body.book.title ?? "").slice(0, 140),
+          author: String(body.book.author ?? "").slice(0, 100),
+          format: String(body.book.format ?? "FILE").slice(0, 12),
+          sizeBytes: Number(body.book.sizeBytes ?? 0),
+          dataB64: String(body.book.dataB64 ?? "").slice(0, 520_000),
+          createdAt: this.now(),
+        };
+        this.writeDoc("shared_books", tid, bookDoc);
+        bookMeta = { transferId: tid, fileName: bookDoc.fileName, title: bookDoc.title, author: bookDoc.author, format: bookDoc.format, sizeBytes: bookDoc.sizeBytes };
       }
-      this.writeDoc("cchats", id, { id, fromId: String(body.fromId ?? "").slice(0, 32), toId: String(body.toId ?? "").slice(0, 32), kind: String(body.kind ?? "text").slice(0, 16), ciphertext: ct, createdAt: this.now() });
-      return json({ ok: true, id, delivered: true });
+      const chatDoc = {
+        id, fromId, fromName: String(body.fromName ?? u?.displayName ?? fromId).slice(0, 60),
+        toId, kind: String(body.kind ?? "text").slice(0, 16), ciphertext: ct, bookMeta, createdAt: this.now(),
+      };
+      this.writeDoc("cchats", id, chatDoc);
+      this.writeDoc("cnotifs", "ntf_dm_" + randomToken(6), {
+        id: "ntf_dm_" + randomToken(6), target: toId,
+        title: bookMeta ? `كتاب مشترك من ${chatDoc.fromName}` : `رسالة مشفّرة من ${chatDoc.fromName}`,
+        body: bookMeta ? `أرسل لك «${bookMeta.title || bookMeta.fileName}» — افتح المحادثة للتحميل المباشر.` : "رسالة محمية بتشفير AES-256-GCM في مجتمع سطور.",
+        kind: bookMeta ? "book" : "chat", createdAt: this.now(),
+      });
+      return json({ ok: true, id, delivered: true, serverTime: this.now() });
     }
     const bookMatch = p.match(/^\/v1\/community\/books\/([\w-]{3,64})$/);
     if (bookMatch && req.method === "GET") {
@@ -292,9 +415,52 @@ export class Core {
     const roomMatch = p.match(/^\/v1\/community\/rooms\/([\w-]{2,64})\/messages$/);
     if (roomMatch && req.method === "POST") {
       const body = (await req.json().catch(() => ({}))) as Json;
+      const authorId = String(body.authorId ?? "").slice(0, 32);
+      const u = this.listDocs<Json>("cusers").find((x) => x.userId === authorId);
+      if (u?.banned || Number(u?.mutedUntil ?? 0) > this.now()) return err(403, "user_restricted");
       const id = "rp_" + randomToken(8);
-      this.writeDoc("croom_msgs", id, { id, roomId: roomMatch[1], authorId: String(body.authorId ?? "").slice(0, 32), authorName: String(body.authorName ?? "").slice(0, 60), text: String(body.text ?? "").slice(0, 500), bookTitle: String(body.bookTitle ?? "").slice(0, 120), createdAt: this.now() });
-      return json({ ok: true, id });
+      const post = {
+        id, roomId: roomMatch[1], authorId,
+        authorName: String(body.authorName ?? u?.displayName ?? authorId).slice(0, 60),
+        authorBadge: String(body.authorBadge ?? u?.privilege ?? "قارئ موثّق").slice(0, 40),
+        text: String(body.text ?? "").slice(0, 500),
+        bookTitle: String(body.bookTitle ?? "").slice(0, 120),
+        createdAt: this.now(),
+      };
+      this.writeDoc("croom_msgs", id, post);
+      return json({ ok: true, id, post });
+    }
+    if (p === "/v1/community/notifications" && req.method === "GET") {
+      const uid = (url.searchParams.get("userId") ?? "").trim();
+      const notifs = this.listDocs<Json>("cnotifs")
+        .filter((n) => n.target === "all" || (uid && n.target === uid))
+        .slice(0, 40);
+      return json({ ok: true, notifications: notifs, serverTime: this.now() });
+    }
+    if (p === "/v1/community/sync" && req.method === "GET") {
+      const uid = (url.searchParams.get("userId") ?? "").trim();
+      const since = Number(url.searchParams.get("since") ?? 0) || 0;
+      const now = this.now();
+      if (uid) {
+        const me = this.listDocs<Json>("cusers").find((x) => x.userId === uid);
+        if (me) this.writeDoc("cusers", me.email, { ...me, lastSeen: now });
+      }
+      const cutoff = now - 180_000;
+      const onlineCount = this.listDocs<Json>("cusers").filter((x) => !x.banned && Number(x.lastSeen ?? 0) >= cutoff).length;
+      const statuses = this.listDocs<Json>("cstatuses").filter((s) => Number(s.expiresAt ?? 0) > now).slice(0, 50);
+      const chats = uid ? this.listDocs<Json>("cchats").filter((m) => (m.fromId === uid || m.toId === uid) && Number(m.createdAt ?? 0) >= since).slice(0, 100) : [];
+      const notifications = this.listDocs<Json>("cnotifs").filter((n) => n.target === "all" || (uid && n.target === uid)).slice(0, 30);
+      return json({
+        ok: true,
+        serverTime: now,
+        onlineCount,
+        directory: this.communityDirectory(uid, ""),
+        friends: uid ? this.communityFriendsFor(uid) : [],
+        statuses,
+        rooms: this.communityRooms(),
+        chats,
+        notifications,
+      });
     }
     if (p === "/v1/community/moderation/report" && req.method === "POST") {
       const body = (await req.json().catch(() => ({}))) as Json;
@@ -418,12 +584,14 @@ export class Core {
     const st = this.getDoc<Json>("security", "pair") ?? { fails: 0, lockedUntil: 0, used: false };
     if (st.lockedUntil > this.now()) return err(429, "pair_locked");
     const code = this.env.OWNER_PAIR_CODE ?? "";
+    const codeHash = code ? await sha256hex("pair:" + code) : "";
     const okCode = code.length >= 8 && typeof b.code === "string" && safeEqual(b.code, code);
-    if (!okCode || st.used) {
+    const alreadyUsedThisCode = Boolean(st.used) && (!st.usedHash || st.usedHash === codeHash);
+    if (!okCode || alreadyUsedThisCode) {
       st.fails = (st.fails ?? 0) + 1;
       if (st.fails >= 5) { st.lockedUntil = this.now() + 3600_000; st.fails = 0; }
       this.writeDoc("security", "pair", st);
-      return err(403, st.used ? "pair_code_used" : "bad_pair_code");
+      return err(403, alreadyUsedThisCode ? "pair_code_used" : "bad_pair_code");
     }
     if (this.env.GOOGLE_CLIENT_ID) {
       const email = await verifyGoogleIdToken(String(b.idToken ?? ""), this.env.GOOGLE_CLIENT_ID, this.now());
@@ -432,7 +600,7 @@ export class Core {
     }
     if (typeof b.deviceId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(b.deviceId) || typeof b.publicKey !== "string" || unb64(b.publicKey).length !== 32) return err(400, "bad_device");
     const dev = { id: b.deviceId, publicKey: b.publicKey, label: String(b.label ?? "owner device").slice(0, 60), createdAt: this.now(), revoked: false };
-    this.writeDoc("security", "pair", { used: true, fails: 0, lockedUntil: 0 });
+    this.writeDoc("security", "pair", { used: true, usedHash: codeHash, fails: 0, lockedUntil: 0 });
     await this.mutate("pairing", "device.pair", "devices", dev.id, dev, "first owner device paired with one-time code");
     return json({ ok: true, device: dev });
   }
@@ -881,6 +1049,71 @@ export class Core {
       } catch { /* AI is optional */ }
     }
     return json({ ok: true, agent, drafts });
+  }
+
+  // ------------------------------------------------------------------ community helpers (100% live, zero fake seed users)
+  private communityDirectory(selfId: string, q: string): Json[] {
+    const cutoff = this.now() - 180_000;
+    return this.listDocs<Json>("cusers")
+      .filter((u) => !u.banned && u.userId !== selfId)
+      .filter((u) => !q || String(u.userId ?? "").toLowerCase().includes(q) || String(u.displayName ?? "").toLowerCase().includes(q))
+      .slice(0, 60)
+      .map((u) => ({
+        userId: u.userId,
+        email: maskEmail(u.email),
+        displayName: u.displayName,
+        privilege: u.privilege ?? "قارئ موثّق",
+        bio: u.bio ?? "",
+        online: Number(u.lastSeen ?? 0) >= cutoff,
+        currentBook: u.currentBook || null,
+        lastSeen: Number(u.lastSeen ?? 0),
+      }));
+  }
+
+  private communityFriendsFor(uid: string): Json[] {
+    if (!uid) return [];
+    const cutoff = this.now() - 180_000;
+    const usersById = new Map<string, Json>();
+    for (const u of this.listDocs<Json>("cusers")) usersById.set(String(u.userId), u);
+    const out: Json[] = [];
+    for (const rel of this.listDocs<Json>("cfriends")) {
+      if (rel.a !== uid && rel.b !== uid) continue;
+      const otherId = rel.a === uid ? String(rel.b) : String(rel.a);
+      const u = usersById.get(otherId);
+      const status = rel.status === "friend" ? "friend" : rel.requester === uid ? "pending_out" : "pending_in";
+      out.push({
+        userId: otherId,
+        email: u ? maskEmail(u.email) : "",
+        displayName: u?.displayName ?? otherId,
+        privilege: u?.privilege ?? "قارئ موثّق",
+        bio: u?.bio ?? "",
+        online: u ? Number(u.lastSeen ?? 0) >= cutoff : false,
+        status,
+        currentBook: u?.currentBook || null,
+      });
+    }
+    return out;
+  }
+
+  private communityRooms(): Json[] {
+    const official: Array<{ id: string; name: string; topic: string }> = [
+      { id: "general", name: "نادي القراءة العام", topic: "ترشيحات الكتب والمناقشات اليومية بين قرّاء سطور" },
+      { id: "arabic_lit", name: "الأدب والرواية العربية", topic: "مراجعات الروايات والشعر والتراث العربي" },
+      { id: "study_pdf", name: "الدراسة والأبحاث (PDF)", topic: "تبادل الملخصات الدراسية ونصائح المذاكرة" },
+      { id: "comics_tech", name: "المانجا والكتب التقنية", topic: "قصص مصورة وبرمجة وعلوم حاسوب" },
+    ];
+    const stored = this.listDocs<Json>("crooms");
+    const byId = new Map<string, Json>();
+    for (const o of official) byId.set(o.id, { ...o, official: true });
+    for (const r of stored) byId.set(String(r.id), r);
+    const posts = this.listDocs<Json>("croom_msgs");
+    const out: Json[] = [];
+    for (const r of byId.values()) {
+      const roomPosts = posts.filter((p) => p.roomId === r.id).sort((a, b) => Number(a.createdAt ?? 0) - Number(b.createdAt ?? 0)).slice(-40);
+      const uniqueAuthors = new Set(roomPosts.map((p) => p.authorId)).size;
+      out.push({ id: r.id, name: r.name, topic: r.topic, memberCount: uniqueAuthors, messages: roomPosts });
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ dashboard

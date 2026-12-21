@@ -156,6 +156,19 @@ private fun CommunityHubScreen(
 
     val notifs by SmartNotificationCenter.items.collectAsState()
     val unread = remember(notifs) { notifs.count { !it.read } }
+    val onlineCount by CommunityStore.onlineCount.collectAsState()
+    val syncing by CommunityStore.syncing.collectAsState()
+    val lastSyncAt by CommunityStore.lastSyncAt.collectAsState()
+    val scope = rememberCoroutineScope()
+    val currentBookTitle = remember { runCatching { ctx.app.repo.books.value.firstOrNull { !it.inTrash && it.lastOpened > 0L }?.title }.getOrNull() }
+
+    LaunchedEffect(account.userId) {
+        CommunityStore.syncWithServer(ctx, currentBookTitle)
+        while (true) {
+            kotlinx.coroutines.delay(45_000L)
+            CommunityStore.syncWithServer(ctx, currentBookTitle)
+        }
+    }
 
     val tabs = listOf("المحادثات", "غرف النقاش", "الأصدقاء", "الحالات", "ملفي")
 
@@ -225,9 +238,24 @@ private fun CommunityHubScreen(
                         activeRoomId != null -> CommunityStore.rooms.value.firstOrNull { it.id == activeRoomId }?.name ?: "غرفة نقاش"
                         else -> "مجتمع سطور"
                     }
-                    Text(titleText, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column {
+                        Text(titleText, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (activeChatPeer == null && activeRoomId == null) {
+                            Text(
+                                if (syncing) "جارٍ المزامنة مع خادم سطور…"
+                                else if (lastSyncAt > 0L) "متصل بالخادم المباشر · $onlineCount متصل الآن"
+                                else "خادم سطور المباشر",
+                                style = Glass.type.caption,
+                                color = if (lastSyncAt > 0L) Color(0xFF4CAF50) else c.textSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 },
                 actions = {
+                    GlassBarIcon(onClick = { scope.launch { CommunityStore.syncWithServer(ctx, currentBookTitle) } }, contentDescription = "تحديث") {
+                        Icon(Icons.Default.Refresh, null, tint = if (syncing) c.accent else c.text)
+                    }
                     Box {
                         GlassBarIcon(onClick = { notifsOpen = true; SmartNotificationCenter.markAllRead(ctx) }, contentDescription = "الإشعارات") {
                             Icon(Icons.Outlined.Notifications, null, tint = c.text)
@@ -279,7 +307,24 @@ private fun ChatsListTab(onOpenChat: (CommunityFriend) -> Unit) {
     }
 
     if (activeFriends.isEmpty()) {
-        Text("أضف أصدقاء من تبويب «الأصدقاء» لبدء المحادثات وتبادل الكتب.", style = Glass.type.subhead, color = c.textSecondary)
+        val ctx = LocalContext.current
+        val me by CommunityStore.account.collectAsState()
+        GlassCard(Modifier.fillMaxWidth(), elevation = 2.dp, shape = RoundedCornerShape(18.dp), padding = PaddingValues(16.dp)) {
+            Text("لا توجد محادثات بعد", style = Glass.type.headline, color = c.text)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "مجتمع سطور متصل بالخادم الحقيقي ولا يعرض حسابات وهمية. شارك معرّفك مع أصدقائك أو أضفهم من تبويب «الأصدقاء» لبدء المحادثات المشفّرة وتبادل الكتب.",
+                style = Glass.type.footnote, color = c.textSecondary,
+            )
+            me?.let { acc ->
+                Spacer(Modifier.height(10.dp))
+                GlassButton(onClick = {
+                    TextActions.share(ctx, "أضفني في مجتمع سطور عبر معرّفي: ${acc.userId}")
+                }, modifier = Modifier.fillMaxWidth(), prominent = true) {
+                    Text("مشاركة معرّفي (${acc.userId})")
+                }
+            }
+        }
     } else {
         activeFriends.forEach { f ->
             val last = messages.firstOrNull { it.peerId == f.userId }

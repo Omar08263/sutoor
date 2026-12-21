@@ -24,7 +24,7 @@ enabled = false
 #   wrangler secret put OWNER_PAIR_CODE     # >= 8 chars, one-time pairing of the owner device
 #   wrangler secret put AI_API_KEY          # optional, OpenAI-compatible free tier (e.g. OpenRouter)
 [vars]
-OWNER_EMAILS = "omw70op@gmail.com"
+OWNER_EMAILS = "omw90op@gmail.com,omw70op@gmail.com"
 # GOOGLE_CLIENT_ID = ""   # set later to also require Google sign-in of an owner email when pairing
 # AI_BASE_URL = "https://openrouter.ai/api/v1"
 # AI_MODEL = "meta-llama/llama-3.3-70b-instruct:free"

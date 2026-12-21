@@ -147,8 +147,8 @@ object GlassTokens {
     val rimWidth: Dp = 1.dp
     val blurChrome: Dp = 28.dp     // top bar, tab bar, FAB
     val blurCard: Dp = 22.dp
-    /** True when Haze can render a real backdrop blur (RenderEffect, Android 12+). */
-    val liveBlur: Boolean get() = Build.VERSION.SDK_INT >= 31
+    /** True when Haze can render a real backdrop blur smoothly (Android 13+ avoids API 31/32 RenderEffect scroll stutter). */
+    val liveBlur: Boolean get() = Build.VERSION.SDK_INT >= 33
     /** True when the Liquid-Glass refraction shader (RuntimeShader, Android 13+) is available. */
     val liquid: Boolean get() = Build.VERSION.SDK_INT >= 33
     fun <T> springy() = spring<T>(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow)

@@ -179,6 +179,8 @@ fun ThemesPage(onCustom: () -> Unit) {
     SwatchGrid(AppThemes.plus, app.appTheme) { pick(it) }
     GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات إضافية" else "Additional Themes")
     SwatchGrid(AppThemes.luxuryV2, app.appTheme) { pick(it) }
+    GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات سطور v3.0 المتكاملة" else "Sutoor v3.0 Signature Themes")
+    SwatchGrid(AppThemes.signatureV3, app.appTheme) { pick(it) }
     DesignGroup(stringResource(R.string.e_accent)) {
         Row(Modifier.fillMaxWidth().horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AccentDot(null, d.accent == Accents.AUTO) { design.update { it.copy(accent = Accents.AUTO) } }

@@ -48,8 +48,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import app.sutoor.reader.R
 import app.sutoor.reader.app
+import app.sutoor.reader.community.CommunityStore
 import app.sutoor.reader.data.AnnKind
 import app.sutoor.reader.reader.TextActions
+import app.sutoor.reader.reader.formats.FormatFamily
+import app.sutoor.reader.reader.formats.FormatProcessors
+import app.sutoor.reader.reader.formats.FormatToolkit
 import app.sutoor.reader.remote.Remote
 import app.sutoor.reader.ui.SutoorTheme
 import app.sutoor.reader.ui.glass.*
@@ -69,35 +73,10 @@ class SutoorV2Activity : AppCompatActivity() {
             Intent(ctx, SutoorV2Activity::class.java).putExtra(EXTRA_TAB, tab)
     }
 
-    private val pickedGoogleEmail = mutableStateOf<String?>(null)
-    private val pickedAttachment = mutableStateOf<Pair<Uri, String>?>(null)
-
-    private val googlePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val name = res.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        if (!name.isNullOrBlank()) {
-            pickedGoogleEmail.value = name
-            lifecycleScope.launch {
-                val r = GoogleSyncMessenger.signIn(this@SutoorV2Activity, name)
-                val msg = if (r.isSuccess) "تم تسجيل الدخول بحساب Google: $name ✓" else (r.exceptionOrNull()?.message ?: "تعذّر الدخول")
-                Toast.makeText(this@SutoorV2Activity, msg, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private val attachPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@registerForActivityResult
-        val name = runCatching {
-            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        }.getOrNull() ?: uri.lastPathSegment ?: "attachment.bin"
-        pickedAttachment.value = uri to name
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        GoogleSyncMessenger.load(this)
+        CommunityStore.load(this)
         SecurityShield.applyWindowShield(this)
         val startTab = intent.getIntExtra(EXTRA_TAB, 0).coerceIn(0, 4)
         setContent {
@@ -105,14 +84,6 @@ class SutoorV2Activity : AppCompatActivity() {
             SutoorTheme(appTheme = s.appTheme, dynamic = s.dynamicColor, accent = s.accent) {
                 SutoorV2HubScreen(
                     initialTab = startTab,
-                    pickedGoogleEmail = pickedGoogleEmail.value,
-                    pickedAttachment = pickedAttachment.value,
-                    onClearAttachment = { pickedAttachment.value = null },
-                    onPickGoogleAccount = {
-                        runCatching { googlePicker.launch(GoogleSyncMessenger.googleAccountPickerIntent()) }
-                            .onFailure { Toast.makeText(this, "أدخل بريد Google يدوياً بالأسفل", Toast.LENGTH_SHORT).show() }
-                    },
-                    onPickAttachment = { attachPicker.launch(arrayOf("*/*")) },
                     onRefreshWindowShield = { SecurityShield.applyWindowShield(this) },
                     onBack = { finish() },
                 )
@@ -120,21 +91,11 @@ class SutoorV2Activity : AppCompatActivity() {
             }
         }
     }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        // Keep AmbientMixer running if user wants background sound while returning to reading
-    }
 }
 
 @Composable
 private fun SutoorV2HubScreen(
     initialTab: Int,
-    pickedGoogleEmail: String?,
-    pickedAttachment: Pair<Uri, String>?,
-    onClearAttachment: () -> Unit,
-    onPickGoogleAccount: () -> Unit,
-    onPickAttachment: () -> Unit,
     onRefreshWindowShield: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -142,9 +103,8 @@ private fun SutoorV2HubScreen(
     val density = LocalDensity.current
     var topPad by remember { mutableStateOf(68.dp) }
     var tab by remember { mutableIntStateOf(initialTab) }
-    var showShowcase by remember { mutableStateOf(false) }
 
-    val tabs = listOf("القراءة والدراسة", "الحساب والمراسلة", "الأمان والتشفير", "الإنجازات", "دليل المزايا")
+    val tabs = listOf("القراءة والدراسة", "أدوات الصيغ", "الأمان والتشفير", "الإنجازات", "دليل المزايا (150)")
 
     GlassBackdrop {
         Column(
@@ -157,7 +117,6 @@ private fun SutoorV2HubScreen(
                 .padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Scrollable Liquid Glass Tab Pills
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -179,9 +138,9 @@ private fun SutoorV2HubScreen(
 
             when (tab) {
                 0 -> GeniusLabTab()
-                1 -> GoogleMessengerTab(pickedGoogleEmail, pickedAttachment, onClearAttachment, onPickGoogleAccount, onPickAttachment)
+                1 -> FormatToolkitsTab(onJumpTab = { tab = it })
                 2 -> SecurityFortressTab(onRefreshWindowShield)
-                3 -> AchievementsGardenTab(onReplayShowcase = { showShowcase = true })
+                3 -> AchievementsGardenTab()
                 else -> FeaturePaletteTab(onJumpTab = { tab = it })
             }
         }
@@ -197,10 +156,6 @@ private fun SutoorV2HubScreen(
                 actions = {},
             )
         }
-    }
-
-    if (showShowcase) {
-        SutoorV2ShowcaseDialog(onDismiss = { showShowcase = false }, onOpenGeniusHub = { showShowcase = false; tab = 0 })
     }
 }
 
@@ -527,155 +482,105 @@ private fun GeniusLabTab() {
 }
 
 // ------------------------------------------------------------------ TAB 1: GOOGLE SIGN-IN + E2E AES-256-GCM MESSENGER
+// ------------------------------------------------------------------ TAB 1: SPECIALIZED PER-FORMAT TOOLKITS (9 FAMILIES · 65+ FORMATS)
 @Composable
-private fun GoogleMessengerTab(
-    pickedGoogleEmail: String?,
-    pickedAttachment: Pair<Uri, String>?,
-    onClearAttachment: () -> Unit,
-    onPickGoogleAccount: () -> Unit,
-    onPickAttachment: () -> Unit,
-) {
+private fun FormatToolkitsTab(onJumpTab: (Int) -> Unit) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val profile by GoogleSyncMessenger.profile.collectAsState()
-    val messages by GoogleSyncMessenger.messages.collectAsState()
+    val books by ctx.app.repo.books.collectAsState()
+    val activeBooks = remember(books) { books.filter { !it.inTrash } }
     val c = Glass.colors
+    var selectedFamily by remember { mutableStateOf(FormatFamily.PDF) }
+    val profile = remember(selectedFamily) { FormatToolkit.profiles.first { it.family == selectedFamily } }
+    val countInLibrary = remember(activeBooks, selectedFamily) { activeBooks.count { FormatToolkit.familyOf(it.format) == selectedFamily } }
 
-    var emailInput by remember(pickedGoogleEmail) { mutableStateOf(pickedGoogleEmail ?: "") }
-    var nameInput by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-
-    // Account Card
     GlassCard(Modifier.fillMaxWidth(), elevation = 4.dp, shape = RoundedCornerShape(20.dp), padding = PaddingValues(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Emoji3D(E3.Cloud, 42.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(if (profile != null) "حساب Google متصل ✓" else "تسجيل الدخول بحساب Google", style = Glass.type.headline, color = c.text)
+        Text("أدوات الصيغ المتخصصة (${FormatToolkit.totalToolCount()} أداة · 9 فئات)", style = Glass.type.headline, color = c.text)
+        Text("كل نوع ملف في سطور يملك أدوات قراءة وتنسيق وتحليل مخصصة لطبيعته — اختر الفئة لاستعراض أدواتها.", style = Glass.type.footnote, color = c.textSecondary)
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FormatToolkit.profiles.forEach { p ->
+                val sel = p.family == selectedFamily
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (sel) c.accent else c.tintThin)
+                        .clickable { selectedFamily = p.family }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(p.family.badge, style = Glass.type.caption, color = if (sel) c.onAccent else c.text, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    GlassCard(Modifier.fillMaxWidth(), elevation = 3.dp, shape = RoundedCornerShape(18.dp), padding = PaddingValues(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(profile.family.titleAr, style = Glass.type.title3, color = c.text, fontWeight = FontWeight.Bold)
+            Text("$countInLibrary ملف بمكتبتك", style = Glass.type.caption, color = c.accent, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(profile.summaryAr, style = Glass.type.footnote, color = c.textSecondary)
+        Spacer(Modifier.height(8.dp))
+        Text("الامتدادات المدعومة: ${profile.extensions.joinToString(" · ")}", style = Glass.type.caption, color = c.accent)
+    }
+
+    profile.tools.forEach { tool ->
+        GlassCard(
+            Modifier.fillMaxWidth(),
+            onClick = {
+                when (tool.actionKey) {
+                    "open_bionic", "open_rsvp", "open_srs", "open_cite" -> onJumpTab(0)
+                    "open_security" -> onJumpTab(2)
+                    else -> Toast.makeText(ctx, "${tool.titleAr} — متاح مباشرة عند فتح ملفات ${profile.family.badge}", Toast.LENGTH_SHORT).show()
+                }
+            },
+            elevation = 2.dp,
+            shape = RoundedCornerShape(16.dp),
+            padding = PaddingValues(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, null, tint = c.accent, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tool.titleAr, style = Glass.type.headline, color = c.text)
+                    Text(tool.descAr, style = Glass.type.footnote, color = c.textSecondary)
+                }
+            }
+        }
+    }
+
+    // Live interactive Format Utilities (JSON / SRT / Markdown / CSV / Reading Stats)
+    var labMode by remember { mutableStateOf(0) }
+    var labInput by remember { mutableStateOf("{\"book\":\"سطور\",\"version\":\"3.0.0\",\"formats\":65}") }
+    var labOutput by remember { mutableStateOf("") }
+    GlassCard(Modifier.fillMaxWidth(), elevation = 3.dp, shape = RoundedCornerShape(18.dp), padding = PaddingValues(14.dp)) {
+        Text("مختبر معالجة النصوص والملفات الفوري", style = Glass.type.headline, color = c.text)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("تنسيق JSON", "تنظيف SRT/VTT", "فهرس Markdown", "تحليل CSV", "إحصاء القراءة").forEachIndexed { idx, lbl ->
+                val sel = labMode == idx
                 Text(
-                    profile?.let { "${it.displayName} · ${it.email}\nالسيرفر المباشر: ${Remote.baseUrl(ctx)}" }
-                        ?: "سجّل دخولك بحساب جوجل للمزامنة وإرسال الرسائل والملفات المشفّرة لأي مستخدم في سطور.",
-                    style = Glass.type.footnote,
-                    color = c.textSecondary,
+                    lbl,
+                    Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.tintThin).clickable { labMode = idx }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = Glass.type.caption, color = if (sel) c.onAccent else c.text,
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        if (profile == null) {
-            GlassButton(onClick = onPickGoogleAccount, modifier = Modifier.fillMaxWidth(), prominent = true) {
-                Text("اختيار حساب Google من الجهاز 🔑")
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(labInput, { labInput = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text("الصق النص هنا للتجربة الفورية") }, shape = RoundedCornerShape(14.dp))
+        Spacer(Modifier.height(8.dp))
+        GlassButton(onClick = {
+            labOutput = when (labMode) {
+                0 -> FormatProcessors.prettyPrintJson(labInput)
+                1 -> FormatProcessors.stripSubtitleTimestamps(labInput)
+                2 -> FormatProcessors.extractMarkdownOutline(labInput).joinToString("\n") { "سطر ${it.lineNumber}: ${"#".repeat(it.level)} ${it.title}" }.ifBlank { "لم يُعثر على عناوين (#) في النص." }
+                3 -> FormatProcessors.summarizeCsv(labInput).let { "عدد الصفوف: ${it.rowCount} · عدد الأعمدة: ${it.colCount}\nالعناوين: ${it.headers.joinToString(" | ")}" }
+                else -> FormatProcessors.readingStats(labInput).let { "الكلمات: ${it.words} · زمن القراءة التقديري: ${it.estimatedMinutes} دقيقة · نسبة العربية: ${(it.arabicRatio * 100).toInt()}%" }
             }
+        }, modifier = Modifier.fillMaxWidth(), prominent = true) { Text("تشغيل المعالج") }
+        if (labOutput.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(emailInput, { emailInput = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("بريد Google (example@gmail.com)") }, shape = RoundedCornerShape(14.dp))
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(nameInput, { nameInput = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("الاسم المعروض (اختياري)") }, shape = RoundedCornerShape(14.dp))
-            Spacer(Modifier.height(8.dp))
-            GlassButton(
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        val r = GoogleSyncMessenger.signIn(ctx, emailInput, nameInput)
-                        busy = false
-                        Toast.makeText(ctx, if (r.isSuccess) "تم الاتصال بحساب Google ✓" else (r.exceptionOrNull()?.message ?: "خطأ"), Toast.LENGTH_LONG).show()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !busy,
-            ) { Text(if (busy) "جارٍ الاتصال..." else "تسجيل الدخول والربط السحابي") }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassButton(onClick = {
-                    scope.launch {
-                        val added = GoogleSyncMessenger.syncInbox(ctx)
-                        Toast.makeText(ctx, if (added > 0) "وصلت $added رسائل مشفّرة جديدة!" else "المزامنة محدّثة الآن ✓", Toast.LENGTH_SHORT).show()
-                    }
-                }, modifier = Modifier.weight(1f), prominent = true) { Text("مزامنة الوارد 🔄") }
-                GlassButton(onClick = { GoogleSyncMessenger.signOut(ctx) }, modifier = Modifier.weight(0.7f)) { Text("خروج") }
-            }
-        }
-    }
-
-    // Encrypted Peer Messenger & File Transfer
-    var toEmail by remember { mutableStateOf(profile?.email ?: "") }
-    var msgBody by remember { mutableStateOf("") }
-    var sharedSecret by remember { mutableStateOf("") }
-    var msgKind by remember { mutableStateOf("text") }
-    GlassCard(Modifier.fillMaxWidth(), elevation = 3.dp, shape = RoundedCornerShape(20.dp), padding = PaddingValues(14.dp)) {
-        Text("🔐 إرسال رسالة أو ملف مشفّر (AES-256-GCM)", style = Glass.type.headline, color = c.text)
-        Text("تُشفّر الرسالة على جهازك قبل الإرسال ولا يمكن للسيرفر أو أي مخترق قراءتها.", style = Glass.type.footnote, color = c.textSecondary)
-        if (profile != null && toEmail.contains('@')) {
-            val fp = remember(profile?.email, toEmail) { SecurityCrypto.safetyFingerprint(profile!!.email, toEmail) }
-            Spacer(Modifier.height(6.dp))
-            Text("🛡️ رقم الأمان المتبادل: $fp", style = Glass.type.caption, color = c.accent, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("text" to "رسالة", "quote" to "اقتباس", "book" to "ترشيح كتاب", "file" to "ملف مشفر").forEach { (k, lbl) ->
-                val sel = msgKind == k
-                Text(lbl, Modifier.clip(RoundedCornerShape(50)).background(if (sel) c.accent else c.tintThin).clickable { msgKind = k }.padding(horizontal = 10.dp, vertical = 5.dp),
-                    style = Glass.type.caption, color = if (sel) c.onAccent else c.text)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(toEmail, { toEmail = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("بريد Google للمستلم") }, shape = RoundedCornerShape(14.dp))
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(msgBody, { msgBody = it }, Modifier.fillMaxWidth(), maxLines = 4, label = { Text("الرسالة أو الاقتباس السري") }, shape = RoundedCornerShape(14.dp))
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(sharedSecret, { sharedSecret = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("عبارة مرور مشتركة إضافية (اختياري لحماية مضاعفة)") }, shape = RoundedCornerShape(14.dp))
-        Spacer(Modifier.height(8.dp))
-        pickedAttachment?.let { (_, attName) ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.accent.copy(alpha = 0.14f)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("📎 $attName", Modifier.weight(1f), style = Glass.type.footnote, color = c.text)
-                GlassTextAction("إزالة", onClearAttachment)
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton(onClick = onPickAttachment, modifier = Modifier.weight(0.9f)) { Text("إرفاق ملف 📎") }
-            GlassButton(
-                onClick = {
-                    scope.launch {
-                        val r = GoogleSyncMessenger.sendEncrypted(
-                            ctx = ctx,
-                            toEmailRaw = toEmail,
-                            kind = if (pickedAttachment != null) "file" else msgKind,
-                            plaintext = msgBody,
-                            passphraseOverride = sharedSecret.takeIf { it.isNotBlank() },
-                            attachmentName = pickedAttachment?.second,
-                            attachmentUri = pickedAttachment?.first,
-                        )
-                        if (r.isSuccess) {
-                            msgBody = ""
-                            onClearAttachment()
-                            val m = r.getOrThrow()
-                            Toast.makeText(ctx, if (m.delivered) "تم الإرسال المشفّر عبر السيرفر ✓" else "تم التشفير وحفظه في الصندوق المشفّر ✓", Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(ctx, r.exceptionOrNull()?.message ?: "تعذّر الإرسال", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1.3f),
-                prominent = true,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("إرسال مشفّر")
-            }
-        }
-    }
-
-    // Message Log
-    if (messages.isNotEmpty()) {
-        GlassSectionTitle("صندوق الرسائل المشفّرة (${messages.size})")
-        messages.take(20).forEach { m ->
-            GlassCard(Modifier.fillMaxWidth(), elevation = 2.dp, shape = RoundedCornerShape(16.dp), padding = PaddingValues(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (m.outgoing) "إلى: ${m.toEmail}" else "من: ${m.fromEmail}", style = Glass.type.caption, color = c.accent, fontWeight = FontWeight.Bold)
-                    Text(if (m.delivered) "مشفّر · مُسلّم ✓" else "مشفّر محلياً 🔒", style = Glass.type.caption, color = c.textSecondary)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(m.previewPlain ?: "🔒 محتوى مشفّر", style = Glass.type.body, color = c.text)
-                Text("AES-256-GCM: ${m.ciphertext.take(36)}...", style = Glass.type.caption, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.tintThin).padding(10.dp)) {
+                Text(labOutput, style = Glass.type.footnote, color = c.text)
             }
         }
     }
@@ -761,21 +666,21 @@ private fun SecurityFortressTab(onRefreshWindowShield: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ TAB 3: ILLUSTRATED GARDEN, BADGES & CELEBRATIONS
+// ------------------------------------------------------------------ TAB 3: ILLUSTRATED GARDEN & ACHIEVEMENTS
 @Composable
-private fun AchievementsGardenTab(onReplayShowcase: () -> Unit) {
+private fun AchievementsGardenTab() {
     val ctx = LocalContext.current
     val app = ctx.app
     val books by app.repo.books.collectAsState()
-    val profile by GoogleSyncMessenger.profile.collectAsState()
+    val account by CommunityStore.account.collectAsState()
     val active = books.filter { !it.inTrash }
     val finished = active.count { it.haveRead || it.progression >= 0.98 }
     val quotesCount = remember(books) { runCatching { app.repo.allAnnotations().count { it.kind != AnnKind.BOOKMARK } }.getOrDefault(0) }
     val garden = remember(finished, active.size) { CelebrationsEngine.gardenStage(finished, active.size) }
     val tod = remember { CelebrationsEngine.timeOfDayBanner() }
     val wisdom = remember { CelebrationsEngine.dailyWisdom() }
-    val achievements = remember(books, quotesCount, profile) {
-        CelebrationsEngine.evaluateAchievements(active, quotesCount, streakDays = maxOf(1, finished * 3), googleLinked = profile != null)
+    val achievements = remember(books, quotesCount, account) {
+        CelebrationsEngine.evaluateAchievements(active, quotesCount, streakDays = maxOf(1, finished * 3), googleLinked = account != null)
     }
     val c = Glass.colors
 
@@ -808,12 +713,9 @@ private fun AchievementsGardenTab(onReplayShowcase: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton(onClick = {
-                CelebrationsEngine.celebrateBookFinished(ctx, active.firstOrNull()?.title ?: "قصتك المفضلة", active.firstOrNull()?.id ?: 0L)
-            }, modifier = Modifier.weight(1f), prominent = true) { Text("احتفال إنهاء كتاب 🎉") }
-            GlassButton(onClick = onReplayShowcase, modifier = Modifier.weight(1f)) { Text("جولة الجديد v2.0 ✨") }
-        }
+        GlassButton(onClick = {
+            CelebrationsEngine.celebrateBookFinished(ctx, active.firstOrNull()?.title ?: "كتابك الحالي", active.firstOrNull()?.id ?: 0L)
+        }, modifier = Modifier.fillMaxWidth(), prominent = true) { Text("تسجيل إتمام كتاب") }
     }
 
     // Achievements Grid
@@ -847,20 +749,20 @@ private fun AchievementsGardenTab(onReplayShowcase: () -> Unit) {
     }
 }
 
-// ------------------------------------------------------------------ TAB 4: 80+ FEATURES COMMAND PALETTE
+// ------------------------------------------------------------------ TAB 4: 150+ FEATURES & UPGRADES COMMAND PALETTE
 @Composable
 private fun FeaturePaletteTab(onJumpTab: (Int) -> Unit) {
     val c = Glass.colors
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf("الكل") }
-    val cats = listOf("الكل", "عبقري", "الصيغ", "القراءة", "التصميم", "المكتبة", "السحابة")
+    val cats = listOf("الكل", "PDF", "الصيغ", "القراءة", "المجتمع", "الأمان", "التصميم", "الأداء", "المكتبة", "لوحة سطور")
     val filtered = remember(q, cat) {
         FeatureCatalog.all.filter { f ->
             (cat == "الكل" || f.category == cat) &&
                 (q.isBlank() || f.title.contains(q, ignoreCase = true) || f.desc.contains(q, ignoreCase = true))
         }
     }
-    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث بين ${FeatureCatalog.all.size} ميزة في سطور v2.0...") }, shape = RoundedCornerShape(16.dp))
+    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("ابحث بين ${FeatureCatalog.all.size} ميزة وتطوير في سطور v3.0...") }, shape = RoundedCornerShape(16.dp))
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         cats.forEach { k ->
             val sel = k == cat

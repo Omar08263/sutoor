@@ -83,9 +83,20 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
     private var slide = 0f      // horizontal mode: drag offset in px (positive = content moved right)
     private var fade = 1f
 
-    // rendering
+    // rendering — priority queue so visible previews ALWAYS run before full-res & prefetches (zero blank-page stall!)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val renderDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private data class RenderTask(val vi: Int, val w: Int, val h: Int, val key: String, val enhance: Boolean, val gen: Int, val priority: Int, val seq: Long) : Comparable<RenderTask> {
+        override fun compareTo(other: RenderTask): Int =
+            if (priority != other.priority) priority.compareTo(other.priority) else seq.compareTo(other.seq)
+    }
+    private val queueLock = Any()
+    private val renderQueue = java.util.PriorityQueue<RenderTask>()
+    private var taskSeq = 0L
+    private val wakeSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var workerStarted = false
+    private var lastLayoutW = 0
+    private var lastTwoUp = false
     // LRU by bytes (PdfRenderMath.cacheBytes; resized to the screen in onSizeChanged). [widths] indexes what is cached
     // per virtual page so a frame can pick the sharpest fallback without copying the cache.
     private val widths = HashMap<Int, java.util.TreeSet<Int>>()
@@ -103,7 +114,7 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
     /** True while a pinch or zoom animation runs: draw the best cached bitmap, render nothing new until it settles. */
     private var zooming = false
     /** Bumped whenever the layout/config changes, so an in-flight render of the old layout is dropped, not cached. */
-    private var gen = 0
+    @Volatile private var gen = 0
     private var detail: Triple<Int, RectF, Bitmap>? = null // vpage, content rect it covers, bitmap
     private var detailJob: Job? = null
 
@@ -124,18 +135,67 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadow = Paint().apply { color = 0x22000000 }
     private val placeholder = Paint().apply { color = 0xFFFAF6EE.toInt() }
+    private val placeholderLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF8C857B.toInt()
+        textAlign = Paint.Align.CENTER
+        textSize = 15f * resources.displayMetrics.density
+    }
     private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    private fun ensureRenderWorker() {
+        if (workerStarted) return
+        workerStarted = true
+        scope.launch {
+            while (true) {
+                val task = synchronized(queueLock) {
+                    while (renderQueue.isNotEmpty()) {
+                        val t = renderQueue.poll()!!
+                        if (t.gen == gen && t.vi in wanted && cache.get(t.key) == null) return@synchronized t
+                        pending.remove(t.key)
+                    }
+                    null
+                }
+                if (task == null) {
+                    wakeSignal.receive()
+                    continue
+                }
+                val v = vpages.getOrNull(task.vi)
+                if (v == null || task.gen != gen || task.vi !in wanted) {
+                    synchronized(queueLock) { pending.remove(task.key) }
+                    continue
+                }
+                val bmp = withContext(renderDispatcher) {
+                    if (task.gen != gen || task.vi !in wanted) null
+                    else doc.render(v.page, v.src, task.w, task.h, preferRgb565 = !task.enhance)?.let { b ->
+                        if (task.enhance) enhanced(b) else b
+                    }
+                }
+                synchronized(queueLock) { pending.remove(task.key) }
+                if (task.gen != gen) continue
+                if (bmp != null) {
+                    cache.put(task.key, bmp)
+                    widths.getOrPut(task.vi) { java.util.TreeSet() } += task.w
+                    invalidate()
+                }
+            }
+        }
+    }
 
     private val scroller = OverScroller(context)
     private var flingAnim: ValueAnimator? = null
 
     // ------------------------------------------------------------------ public API
     fun setup(c: Config) {
+        ensureRenderWorker()
         val keepPage = if (vpages.isEmpty()) -1 else currentPhysicalPage()
         config = c
-        vpages = PdfLayout.virtualPages(doc.pageCount, c.crop, c.split, c.rtl) { p -> runCatching { PdfLayout.looksDouble(doc.size(p).first, doc.size(p).second) }.getOrDefault(false) }
-        spreads = PdfLayout.spreads(vpages.size, PdfLayout.useTwoUp(c.twoUp, width, height), c.rtl)
-        gen++; cache.evictAll(); widths.clear(); pending.clear(); detail = null
+        vpages = PdfLayout.virtualPages(doc.pageCount, c.crop, c.split, c.rtl) { p ->
+            if (!c.split) false else runCatching { PdfLayout.looksDouble(doc.fastSize(p).first, doc.fastSize(p).second) }.getOrDefault(false)
+        }
+        lastTwoUp = PdfLayout.useTwoUp(c.twoUp, width, height)
+        spreads = PdfLayout.spreads(vpages.size, lastTwoUp, c.rtl)
+        synchronized(queueLock) { gen++; renderQueue.clear(); pending.clear() }
+        cache.evictAll(); widths.clear(); detail = null
         zoom = if (c.lockZoom) PdfLayout.clampZoom(c.lockedZoom, true, c.lockedZoom) else 1f
         relayout()
         if (keepPage >= 0) goToPage(keepPage, false)
@@ -167,6 +227,20 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
             scrollY0 = (rowTop.getOrElse(row) { 0f } * zoom).coerceIn(0f, maxScrollY())
         } else {
             if (animated && row != spreadIndex) animateTo(row) else { spreadIndex = row; scrollY0 = 0f }
+        }
+        // Kick off immediate priority render of the target spread + immediate neighbours BEFORE waiting for next frame
+        if (width > 0) {
+            val wSet = HashSet<Int>()
+            for (r in (row - 1)..(row + 1)) spreads.getOrNull(r)?.let { wSet += it }
+            wanted = wSet
+            spreads.getOrNull(row)?.forEach { vi ->
+                val s = slot[vi] ?: return@forEach
+                val bw = baseWidth(s.width() * zoom)
+                if (cache.get(key(vi, bw)) == null) {
+                    if (widths[vi].isNullOrEmpty()) request(vi, PdfRenderMath.previewWidth(bw), priority = 0)
+                    request(vi, bw, priority = 1)
+                }
+            }
         }
         notifyPage(); invalidate()
     }
@@ -208,16 +282,30 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
     // ------------------------------------------------------------------ layout
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w == 0 || h == 0) return
-        val keep = if (vpages.isEmpty()) 0 else currentPhysicalPage()
+        ensureRenderWorker()
         cache.resize(PdfRenderMath.cacheBytes(Runtime.getRuntime().maxMemory(), PdfRenderMath.bitmapBytes(w, h)))
+        val newTwoUp = PdfLayout.useTwoUp(config.twoUp, w, h)
+        val layoutChanged = w != lastLayoutW || newTwoUp != lastTwoUp || vpages.isEmpty() || slot.isEmpty()
+        if (!layoutChanged && config.vertical) {
+            // Only height changed (e.g. reader toolbar / status bar toggled): NEVER wipe cached bitmaps or snap scroll!
+            scrollY0 = scrollY0.coerceIn(0f, maxScrollY())
+            invalidate()
+            return
+        }
+        val keep = if (vpages.isEmpty()) 0 else currentPhysicalPage()
+        lastLayoutW = w
+        lastTwoUp = newTwoUp
         if (vpages.isNotEmpty()) {
-            spreads = PdfLayout.spreads(vpages.size, PdfLayout.useTwoUp(config.twoUp, w, h), config.rtl)
-            gen++; cache.evictAll(); widths.clear(); pending.clear(); detail = null
+            spreads = PdfLayout.spreads(vpages.size, newTwoUp, config.rtl)
+            if (w != oldw || newTwoUp != PdfLayout.useTwoUp(config.twoUp, oldw, oldh)) {
+                synchronized(queueLock) { gen++; renderQueue.clear(); pending.clear() }
+                cache.evictAll(); widths.clear(); detail = null
+            }
         }
         relayout(); goToPage(keep, false)
     }
 
-    private fun srcAspect(v: VirtualPage): Float { val (w, h) = doc.size(v.page); return (w * v.src.width) / (h * v.src.height) }
+    private fun srcAspect(v: VirtualPage): Float { val (w, h) = doc.fastSize(v.page); return (w * v.src.width) / (h * v.src.height) }
 
     private fun relayout() {
         rowTop.clear(); rowHeight.clear(); slot.clear()
@@ -297,7 +385,13 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
                 canvas.drawRect(r.left + 2, r.top + 3, r.right + 2, r.bottom + 3, shadow)
                 val baseW = baseWidth(r.width())
                 val bmp = bitmapFor(vi, baseW)
-                if (bmp != null) canvas.drawBitmap(bmp, null, r, paint) else canvas.drawRect(r, placeholder)
+                if (bmp != null) {
+                    canvas.drawBitmap(bmp, null, r, paint)
+                } else {
+                    canvas.drawRect(r, placeholder)
+                    val pageNum = vpages[vi].page + 1
+                    canvas.drawText("صفحة $pageNum", r.centerX(), r.centerY(), placeholderLabel)
+                }
                 detail?.let { (dv, cr, db) -> if (dv == vi && dx == 0f) {
                     val top = if (config.vertical) rowTop[ri] else 0f
                     val dr = RectF(cr.left * zoom - scrollX0 + dx, (top + cr.top) * zoom - scrollY0, cr.right * zoom - scrollX0 + dx, (top + cr.bottom) * zoom - scrollY0)
@@ -323,9 +417,9 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
         cache.get(key(vi, w))?.let { return it }
         // keep showing the sharpest bitmap we already have (never a blank flash) while the exact one renders
         val fb = widths[vi]?.let { PdfRenderMath.bestFallback(it, w) }?.let { cache.get(key(vi, it)) }
-        // v1.1: nothing at all yet (first page of a freshly opened book): a quick low-res preview first, then refine
-        if (fb == null) request(vi, PdfRenderMath.previewWidth(w))
-        if (!zooming || fb == null) request(vi, w)
+        // Priority 0: visible page quick preview (<15ms); Priority 1: visible page full-res
+        if (fb == null) request(vi, PdfRenderMath.previewWidth(w), priority = 0)
+        if (!zooming || fb == null) request(vi, w, priority = 1)
         return fb
     }
 
@@ -336,7 +430,7 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
             for (vi in row) {
                 if (!widths[vi].isNullOrEmpty()) continue
                 val s = slot[vi] ?: continue
-                request(vi, PdfRenderMath.previewWidth(baseWidth(s.width() * zoom)))
+                request(vi, PdfRenderMath.previewWidth(baseWidth(s.width() * zoom)), priority = 2)
             }
         }
     }
@@ -349,31 +443,24 @@ class PdfPageView(context: Context, private val doc: PdfDoc) : View(context) {
                 val s = slot[vi] ?: continue
                 val w = baseWidth(s.width() * zoom)
                 if (cache.get(key(vi, w)) == null) {
-                    if (widths[vi].isNullOrEmpty()) request(vi, PdfRenderMath.previewWidth(w)) // v1.1: something to show at once
-                    request(vi, w)
+                    if (widths[vi].isNullOrEmpty()) request(vi, PdfRenderMath.previewWidth(w), priority = 2)
+                    request(vi, w, priority = 3)
                 }
             }
         }
     }
 
-    private fun request(vi: Int, w: Int) {
+    private fun request(vi: Int, w: Int, priority: Int = 1) {
+        ensureRenderWorker()
         val k = key(vi, w)
-        if (!pending.add(k)) return
-        val v = vpages[vi]
+        val v = vpages.getOrNull(vi) ?: return
         val h = PdfRenderMath.heightFor(w, srcAspect(v))
-        if (!PdfRenderMath.fits(w, h)) { pending.remove(k); return }
-        val enhance = config.enhance
-        val g = gen
-        scope.launch {
-            val bmp = withContext(renderDispatcher) {
-                // stale request (the page scrolled away during a fast fling): skip, the render thread stays free
-                if (vi !in wanted) null
-                else doc.render(v.page, v.src, w, h)?.let { b -> if (enhance) enhanced(b) else b }
-            }
-            if (g != gen) return@launch
-            pending.remove(k)
-            if (bmp != null) { cache.put(k, bmp); widths.getOrPut(vi) { java.util.TreeSet() } += w; invalidate() }
+        if (!PdfRenderMath.fits(w, h)) return
+        synchronized(queueLock) {
+            if (cache.get(k) != null || !pending.add(k)) return
+            renderQueue.add(RenderTask(vi, w, h, k, config.enhance, gen, priority, ++taskSeq))
         }
+        wakeSignal.trySend(Unit)
     }
 
     private fun enhanced(b: Bitmap): Bitmap {

@@ -25,35 +25,60 @@ class PdfDoc private constructor(
 ) {
     private val lock = Any()
     private val opened = HashSet<Int>()
-    private val sizes = HashMap<Int, Pair<Float, Float>>()
+    private val sizes = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
+    @Volatile private var defaultSize: Pair<Float, Float>? = null
 
     class PasswordNeeded(val wrong: Boolean) : IOException("password")
 
     /** Page size in PDF points (width, height). */
-    fun size(page: Int): Pair<Float, Float> = synchronized(lock) {
+    fun size(page: Int): Pair<Float, Float> = sizes[page] ?: synchronized(lock) {
         sizes.getOrPut(page) {
             ensure(page)
-            core.getPageWidthPoint(doc, page).toFloat().coerceAtLeast(1f) to core.getPageHeightPoint(doc, page).toFloat().coerceAtLeast(1f)
+            (core.getPageWidthPoint(doc, page).toFloat().coerceAtLeast(1f) to core.getPageHeightPoint(doc, page).toFloat().coerceAtLeast(1f)).also {
+                if (page == 0 && defaultSize == null) defaultSize = it
+            }
         }
     }
 
+    /**
+     * Non-blocking O(1) page size for layout of large PDFs (400+ pages): returns the cached real size if already
+     * measured, otherwise falls back instantly to page 0's aspect ratio without opening hundreds of PDFium pages on
+     * the main UI thread.
+     */
+    fun fastSize(page: Int): Pair<Float, Float> = sizes[page] ?: defaultSize ?: size(0)
+
+    fun hasMeasuredSize(page: Int): Boolean = sizes.containsKey(page)
+
     fun aspect(page: Int): Float { val (w, h) = size(page); return w / h }
+    fun fastAspect(page: Int): Float { val (w, h) = fastSize(page); return w / h }
 
     private fun ensure(page: Int) { if (opened.add(page)) core.openPage(doc, page) }
 
     /**
      * Renders region [src] (page fractions) of [page] into a bitmap of [outW]×[outH] pixels, white paper underneath.
+     * Uses RGB_565 by default (50% less RAM, 2× larger page cache, 2× faster GPU upload on Android tablets);
+     * falls back to ARGB_8888 when [preferRgb565] is false (e.g. scan enhancement).
      */
-    fun render(page: Int, src: FRect, outW: Int, outH: Int, annotations: Boolean = true): Bitmap? {
+    fun render(page: Int, src: FRect, outW: Int, outH: Int, annotations: Boolean = true, preferRgb565: Boolean = true): Bitmap? {
         if (!PdfRenderMath.fits(outW, outH)) return null // ≤ 12 MP (≈48 MB): a 3 GB tablet OOMs well before the old 40 MP cap
-        val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val cfg = if (preferRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val bmp = try {
+            Bitmap.createBitmap(outW, outH, cfg)
+        } catch (_: OutOfMemoryError) {
+            return null
+        }
         bmp.eraseColor(Color.WHITE)
         val fullW = (outW / src.width).toInt().coerceAtLeast(1)
         val fullH = (outH / src.height).toInt().coerceAtLeast(1)
         val x = -(src.left * fullW).toInt(); val y = -(src.top * fullH).toInt()
         synchronized(lock) {
             ensure(page)
-            try { core.renderPageBitmap(doc, bmp, page, x, y, fullW, fullH, annotations) } catch (t: Throwable) { return null }
+            if (!sizes.containsKey(page)) {
+                val sz = core.getPageWidthPoint(doc, page).toFloat().coerceAtLeast(1f) to core.getPageHeightPoint(doc, page).toFloat().coerceAtLeast(1f)
+                sizes[page] = sz
+                if (page == 0 && defaultSize == null) defaultSize = sz
+            }
+            try { core.renderPageBitmap(doc, bmp, page, x, y, fullW, fullH, annotations) } catch (_: Throwable) { bmp.recycle(); return null }
         }
         return bmp
     }

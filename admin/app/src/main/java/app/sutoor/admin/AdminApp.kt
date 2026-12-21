@@ -47,6 +47,8 @@ class AdminState(ctx: Context) {
         private set
     var dark by mutableStateOf(prefs.getBoolean("dark", true))
         private set
+    var themeId by mutableStateOf(prefs.getString("theme_id", if (prefs.getBoolean("dark", true)) "control_teal" else "daylight_paper") ?: "control_teal")
+        private set
     var biometric by mutableStateOf(prefs.getBoolean("bio", true))
         private set
     var adminGoogleEmail by mutableStateOf(prefs.getString("google_email", "") ?: "")
@@ -70,7 +72,16 @@ class AdminState(ctx: Context) {
     fun setUrl(u: String) { backendUrl = u.trim(); prefs.edit().putString("url", backendUrl).putBoolean("paired", false).apply(); paired = false }
     fun markPaired() { paired = true; forceDemo = false; prefs.edit().putBoolean("paired", true).apply() }
     fun setLanguage(l: String) { lang = l; prefs.edit().putString("lang", l).apply() }
-    fun setDarkMode(d: Boolean) { dark = d; prefs.edit().putBoolean("dark", d).apply() }
+    fun setDarkMode(d: Boolean) {
+        dark = d
+        themeId = if (d) "control_teal" else "daylight_paper"
+        prefs.edit().putBoolean("dark", d).putString("theme_id", themeId).apply()
+    }
+    fun setTheme(id: String, isDark: Boolean) {
+        themeId = id
+        dark = isDark
+        prefs.edit().putString("theme_id", id).putBoolean("dark", isDark).apply()
+    }
     fun setBiometricOn(b: Boolean) { biometric = b; prefs.edit().putBoolean("bio", b).apply() }
     fun saveGoogleEmail(email: String) { adminGoogleEmail = email.trim().lowercase(); prefs.edit().putString("google_email", adminGoogleEmail).apply() }
     fun saveScreenShield(on: Boolean) { screenShield = on; prefs.edit().putBoolean("screen_shield", on).apply() }

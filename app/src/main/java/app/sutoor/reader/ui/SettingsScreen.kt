@@ -129,8 +129,11 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
                             subtitle = "تباين حاد وإيقاف الحركات تلقائياً لشاشات القراءة المريحة",
                         )
                     }
-                    GlassSectionTitle("أدوات القراءة والدراسة المتقدمة")
+                    GlassSectionTitle("أدوات القراءة والصيغ والدراسة المتقدمة")
                     Group {
+                        NavRow("أدوات الصيغ المتخصصة (9 فئات · 65+ صيغة)", "أدوات مخصصة لكل صيغة: PDF، EPUB، مانجا، عروض، جداول، أكواد، وترجمات") {
+                            ctx.startActivity(SutoorV2Activity.intent(ctx, 1))
+                        }
                         NavRow("القراءة السريعة والدراسة", "القراءة البيونية المتصلة، مسرح RSVP، بطاقات SM-2، الاستشهاد الأكاديمي، كبسولة الزمن، والأصوات المحيطية") {
                             ctx.startActivity(SutoorV2Activity.intent(ctx, 0))
                         }
@@ -152,7 +155,7 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
                             }
                             TextActions.share(ctx, md.ifBlank { "# لا توجد اقتباسات بعد في سطور" })
                         }
-                        NavRow("دليل جميع مزايا سطور (80+ ميزة)", "بحث وتشغيل سريع لجميع أدوات التطبيق والصيغ المدعومة (60+ صيغة)") {
+                        NavRow("دليل مزايا وتطويرات سطور (150 ميزة)", "بحث وتشغيل سريع لجميع أدوات التطبيق وميزات كل صيغة") {
                             ctx.startActivity(SutoorV2Activity.intent(ctx, 4))
                         }
                     }

@@ -89,7 +89,8 @@ fun GlassBackdrop(
     } else 0.35f
     CompositionLocalProvider(LocalGlassHaze provides state, LocalContentColor provides c.text) {
         Box(modifier.fillMaxSize()) {
-            Canvas(Modifier.fillMaxSize().hazeSource(state, zIndex = 0f)) { drawMesh(c, phase) }
+            val src = if (!c.flat && GlassTokens.liveBlur) Modifier.hazeSource(state, zIndex = 0f) else Modifier
+            Canvas(Modifier.fillMaxSize().then(src)) { drawMesh(c, phase) }
             content()
         }
     }
@@ -98,6 +99,8 @@ fun GlassBackdrop(
 /** Mark scrolling content as a blur source for floating chrome (zIndex 1 = above the mesh). */
 @Composable
 fun Modifier.glassSource(zIndex: Float = 1f): Modifier {
+    val c = Glass.colors
+    if (c.flat || !GlassTokens.liveBlur) return this
     val s = LocalGlassHaze.current ?: return this
     return this.hazeSource(s, zIndex = zIndex)
 }
