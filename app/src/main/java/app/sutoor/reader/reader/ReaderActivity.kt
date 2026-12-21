@@ -161,6 +161,7 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         setControls(false)
         rb.refreshAnnotations = { refreshAnnotations() } // [track-b]
         rb.resubmitPrefs = { submit(prefs.reader.value) } // [track-b]
+        rb.onPdfAiSelection = { text -> trackDr?.openAi(text) } // v4.0 PDF text selection → live Workers AI
         tts = ReaderTts(this, lifecycleScope, onSegment = ::onTtsSegment, onState = { a, p -> ui.ttsActive.value = a; ui.ttsPlaying.value = p; ui.ttsEndAt.longValue = tts?.endAt ?: 0L; if (!a) clearTtsDecoration() })
 
         lifecycleScope.launch {
@@ -277,7 +278,7 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         // v1.1: PDFs opened by the Sutoor engine carry no Readium TOC; keep the PDF outline (onViewReady may have set it already)
         ui.toc.value = if (rb.pdfEngineActive && pub.tableOfContents.isEmpty()) rb.pdfTocLinks().ifEmpty { flatten(pub.readingOrder) } else flatten(pub.tableOfContents.ifEmpty { pub.readingOrder })
         ui.ready.value = true
-        ui.ttsAvailable.value = kind == Kind.EPUB
+        ui.ttsAvailable.value = kind == Kind.EPUB || kind == Kind.PDF // v4.0 TTS now works on BOTH EPUB and PDF!
         trackDr = TrackDReader(this, this, book, pub, kind != Kind.EPUB, tts, ui).also { it.attach(container.parent as ViewGroup) } // [track-d]
         if (!prefs.hintsShown) ui.hintStep.intValue = 0
         rb.onOpened(kind == Kind.EPUB) // [track-b]
@@ -320,9 +321,21 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         override fun onTap(event: TapEvent): Boolean {
             val s = prefs.reader.value
             if (ui.hintStep.intValue >= 0) { advanceHint(); return true }
+            val v = navigator?.publicationView ?: container
+            val edgePx = 12f * resources.displayMetrics.density
+            // v4.0 Palm dead-zone: ignore accidental palm/bezel edge touches on novels
+            if (v.width > 0 && (event.point.x < edgePx || event.point.x > v.width - edgePx)) return true
+            // v4.0 Novel Reading Screen Lock: block menus, corner shortcuts & side UI; allow ONLY clean page turning!
+            if (ui.screenLocked.value) {
+                val vertical = if (kind == Kind.EPUB) s.scroll else s.pdfScroll
+                return when (TapZones.classify(event.point.x, event.point.y, v.width.toFloat(), v.height.toFloat(), vertical)) {
+                    TapZone.TOP_LEFT, TapZone.TOP_RIGHT, TapZone.CENTER -> true
+                    else -> if (rb.tapFlip(event.point.x, v.width.toFloat(), vertical, if (vertical) s.flipByTouchVer else s.flipByTouchHor)) true
+                        else flipAdapter == null
+                }
+            }
             if (rb.onTap(event)) return true // [track-b] auto-scroll pause, image/table viewer
             if (ui.controls.value) { setControls(false); return true }
-            val v = navigator?.publicationView ?: container
             // [integrator] Track E modes (kids / one-handed): only the bottom half of the page reacts to taps
             if (ModeController.flags.value.bottomHalfTapOnly && event.point.y < v.height / 2f) return true
             val vertical = if (kind == Kind.EPUB) s.scroll else s.pdfScroll
@@ -336,6 +349,7 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         }
 
         override fun onDrag(event: DragEvent): Boolean {
+            if (ui.screenLocked.value) return false // v4.0 Screen Lock blocks accidental brightness swipes
             val s = prefs.reader.value
             if (!s.brightnessSwipe) return false
             val v = navigator?.publicationView ?: container
@@ -461,11 +475,12 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
     }
 
     override fun setControls(show: Boolean) {
-        ui.controls.value = show
+        val effectiveShow = show && !ui.screenLocked.value
+        ui.controls.value = effectiveShow
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val fullscreen = app.prefs.app.value.fullscreen != "off"
-        if (show || !fullscreen) c.show(WindowInsetsCompat.Type.systemBars()) else c.hide(WindowInsetsCompat.Type.systemBars())
+        val fullscreen = app.prefs.app.value.fullscreen != "off" || ui.screenLocked.value
+        if (effectiveShow || !fullscreen) c.show(WindowInsetsCompat.Type.systemBars()) else c.hide(WindowInsetsCompat.Type.systemBars())
         val dark = ReaderThemes.byId(modeId(prefs.reader.value)).dark
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -473,8 +488,21 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
             window.isNavigationBarContrastEnforced = false
         }
         val ic = WindowCompat.getInsetsController(window, window.decorView)
-        ic.isAppearanceLightStatusBars = !show && !dark
-        ic.isAppearanceLightNavigationBars = !show && !dark
+        ic.isAppearanceLightStatusBars = !effectiveShow && !dark
+        ic.isAppearanceLightNavigationBars = !effectiveShow && !dark
+    }
+
+    override fun toggleScreenLock() {
+        val next = !ui.screenLocked.value
+        ui.screenLocked.value = next
+        setControls(false)
+        app.sutoor.reader.v2.SutoorSoundEngine.play(this, app.sutoor.reader.v2.SoundCue.LOCK)
+        Toast.makeText(
+            this,
+            if (next) "تم قفل شاشة القراءة للرواية 🔒 — اضغط مطوّلاً على الرمز لفك القفل"
+            else "تم فك قفل شاشة القراءة 🔓",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     override fun updateSettings(f: (ReaderSettings) -> ReaderSettings) = prefs.setReader(f(prefs.reader.value))
@@ -697,8 +725,15 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
     // ------------------------------------------------------------------ screen
     override fun setOrientation(o: String) = updateSettings { it.copy(orientation = o) }
 
-    // ------------------------------------------------------------------ TTS
-    override fun ttsStart() { lifecycleScope.launch { startTtsAt(navigator?.firstVisibleElementLocator() ?: ui.locator.value) } }
+    // ------------------------------------------------------------------ TTS (EPUB + PDF v4.0)
+    override fun ttsStart() {
+        if (kind == Kind.PDF) {
+            setControls(false)
+            rb.speakPdfPage { a, p -> ui.ttsActive.value = a; ui.ttsPlaying.value = p }
+            return
+        }
+        lifecycleScope.launch { startTtsAt(navigator?.firstVisibleElementLocator() ?: ui.locator.value) }
+    }
     private fun startTtsAt(from: Locator?) {
         val t = tts ?: return
         t.rate = prefs.reader.value.ttsRate; t.pitch = prefs.reader.value.ttsPitch
@@ -707,10 +742,10 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         prefs.reader.value.ttsTimerMin.takeIf { it > 0 }?.let { t.setTimer(it); ui.ttsEndAt.longValue = t.endAt }
         setControls(false)
     }
-    override fun ttsToggle() { tts?.toggle() }
-    override fun ttsStop() { tts?.stop() }
-    override fun ttsPrev() { tts?.prev() }
-    override fun ttsNext() { tts?.next() }
+    override fun ttsToggle() { if (kind == Kind.PDF) rb.togglePdfTts() else tts?.toggle() }
+    override fun ttsStop() { if (kind == Kind.PDF) rb.stopPdfTts() else tts?.stop() }
+    override fun ttsPrev() { if (kind == Kind.PDF) { prev(); rb.speakPdfPage { a, p -> ui.ttsActive.value = a; ui.ttsPlaying.value = p } } else tts?.prev() }
+    override fun ttsNext() { if (kind == Kind.PDF) { next(); rb.speakPdfPage { a, p -> ui.ttsActive.value = a; ui.ttsPlaying.value = p } } else tts?.next() }
     override fun ttsTimer(minutes: Int) { tts?.setTimer(minutes); ui.ttsEndAt.longValue = tts?.endAt ?: 0; updateSettings { it.copy(ttsTimerMin = minutes) } }
 
     private fun onTtsSegment(loc: Locator) {
@@ -720,10 +755,10 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
     }
     private fun clearTtsDecoration() { lifecycleScope.launch { (navigator as? DecorableNavigator)?.applyDecorations(emptyList(), GROUP_TTS) } }
 
-    override fun onPause() { super.onPause(); if (trackDr?.keepPlaying() != true) tts?.pause(); trackDr?.onPause() } // read-aloud keeps going in the background when that setting is on (every feature is free) [track-d]
+    override fun onPause() { super.onPause(); if (trackDr?.keepPlaying() != true) { tts?.pause(); if (kind == Kind.PDF) rb.stopPdfTts() }; trackDr?.onPause() } // read-aloud keeps going in the background when that setting is on (every feature is free) [track-d]
     override fun onResume() { super.onResume(); trackDr?.onResume() } // [track-d]
     override fun trackD(action: String) { trackDr?.open(action) } // [track-d]
-    override fun onDestroy() { trackDr?.close(); tts?.shutdown(); super.onDestroy() }
+    override fun onDestroy() { rb.stopPdfTts(); trackDr?.close(); tts?.shutdown(); super.onDestroy() }
 
     // ------------------------------------------------------------------ book & app
     override fun openGeneralSettings() { startActivity(SettingsActivity.intent(this)) }

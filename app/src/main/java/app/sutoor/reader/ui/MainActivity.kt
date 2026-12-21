@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
 
     private val hasAccess = mutableStateOf(false)
     private val firstRun = mutableStateOf(false)
+    private val welcomeTourOpen = mutableStateOf(false)
     private val aboutId = mutableStateOf<Long?>(null)
     private val settingsOpen = mutableStateOf(false)
     private val renameBook = mutableStateOf<Book?>(null)
@@ -81,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         hasAccess.value = app.library.hasAllFilesAccess()
         firstRun.value = !app.prefs.onboarded
+        welcomeTourOpen.value = app.prefs.onboarded && WelcomeTourPrefs.shouldShow(this)
         CommunityStore.load(this)
         SecurityShield.applyWindowShield(this)
         setContent {
@@ -105,9 +107,15 @@ class MainActivity : AppCompatActivity() {
                     firstRun.value -> FirstRunScreen(
                         hasAccess = hasAccess.value, onRequestAccess = ::requestAllFiles, onPermissionSettings = ::openAppSettings,
                         onPickFolder = { pickFolder.launch(null) }, onPickFile = { pickFile.launch(arrayOf("*/*")) }, onClose = { finish() },
-                        onDone = { app.prefs.onboarded = true; app.prefs.setApp(app.prefs.app.value.copy(section = "BOOKS")); firstRun.value = false },
+                        onDone = {
+                            app.prefs.onboarded = true
+                            app.prefs.setApp(app.prefs.app.value.copy(section = "BOOKS"))
+                            firstRun.value = false
+                            if (WelcomeTourPrefs.shouldShow(this@MainActivity)) welcomeTourOpen.value = true
+                        },
                     )
-                    settingsOpen.value -> SettingsScreen(onBack = { settingsOpen.value = false })
+                    welcomeTourOpen.value -> WelcomeTourScreen(onFinish = { welcomeTourOpen.value = false })
+                    settingsOpen.value -> SettingsScreen(onBack = { settingsOpen.value = false }, onOpenTour = { settingsOpen.value = false; welcomeTourOpen.value = true })
                     aboutId.value != null -> AboutDocScreen(aboutId.value!!, onBack = { aboutId.value = null }, onRead = { openBook(it) }, actions = actions)
                     else -> LibraryScreen(actions)
                 }
@@ -177,6 +185,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (TrackAGate.handleIntent(this, i)) return // [track-a] #122 share, #130 kids
+        // v4.0 Offline Web Article Clipper: share any web URL from Chrome/browser → clean offline EPUB in Sutoor Library!
+        if (i?.action == Intent.ACTION_SEND && i.type == "text/plain") {
+            val sharedUrl = app.sutoor.reader.convert.WebArticleClipper.extractUrl(i.getStringExtra(Intent.EXTRA_TEXT))
+            if (sharedUrl != null) {
+                i.action = null
+                Toast.makeText(this, "جارٍ حفظ المقال للقراءة بدون إنترنت…", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    app.sutoor.reader.convert.WebArticleClipper.clipToEpub(this@MainActivity, sharedUrl)
+                        .onSuccess { file -> importAndOpen(Uri.fromFile(file)) }
+                        .onFailure { Toast.makeText(this@MainActivity, "تعذر حفظ المقال: ${it.message ?: ""}", Toast.LENGTH_LONG).show() }
+                }
+                return
+            }
+        }
         val uri = when (i?.action) {
             Intent.ACTION_VIEW -> i.data
             Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)

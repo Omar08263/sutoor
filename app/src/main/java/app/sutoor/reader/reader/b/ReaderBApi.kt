@@ -39,6 +39,8 @@ class ReaderBState {
     val thumbnails = mutableStateOf(false)                     // #37
     val reflow = mutableStateOf(false)                         // #43 #45 mobile view open
     val reflowPages = mutableStateOf<List<ReflowPage>>(emptyList())
+    val reflowLoading = mutableStateOf(false)                  // v4.0 prevents infinite spinner on scanned PDFs
+    val fontStudio = mutableStateOf(false)                     // v4.0 108+ Fonts Studio modal sheet
     val inkMode = mutableStateOf(false)                        // #41 pen on
     val inkColor = mutableIntStateOf(0xFF1565C0.toInt())
     val inkWidth = mutableFloatStateOf(3f)
@@ -87,6 +89,12 @@ interface ReaderBActions {
     // accessibility (#123-#127)
     fun accessibilityPreset(on: Boolean)
     fun warmLevel(): Float
+    // v4.0 Fonts Studio (108+ fonts) & PDF Read-Aloud TTS (default no-ops keep screenshot-test fakes compatible)
+    fun openFontStudio() { b.fontStudio.value = true }
+    fun speakPdfPage(onState: (active: Boolean, playing: Boolean) -> Unit = { _, _ -> }) {}
+    fun stopPdfTts() {}
+    fun togglePdfTts() {}
+    fun openPdfSelectionInAi(text: String) {}
 }
 
 /** Implemented by the reader activity to expose Track B to the overlay without touching [app.sutoor.reader.reader.ReaderHost]. */

@@ -38,7 +38,28 @@ fun BroadcastsScreen() {
     val s = LocalState.current
     val l = rememberLoad { s.backend.call("GET", "/admin/broadcasts") }
     var edit by remember { mutableStateOf<JSONObject?>(null) }
+    var pushTarget by remember { mutableStateOf("all") }
+    var pushTitle by remember { mutableStateOf("") }
+    var pushBody by remember { mutableStateOf("") }
+    val tPush = t("إرسال إشعار مباشر لمستخدمي سطور", "Send live push notification")
     ScreenList {
+        item {
+            Panel(t("إرسال إشعار فوري لمستخدمي سطور", "Send instant live notification"), E3.Bell) {
+                Text(t("يصل فوراً إلى مركز الإشعارات في مجتمع سطور (للجميع بـ all أو لمعرّف قارئ محدد STR-XXXXXX).", "Arrives immediately in Sutoor's notification center ('all' or a specific STR-XXXXXX ID)."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
+                GlassField(pushTarget, { pushTarget = it.trim().take(48) }, t("المستهدف (all للجميع أو STR-XXXXXX)", "Target ('all' or STR-XXXXXX)"))
+                GlassField(pushTitle, { pushTitle = it.take(120) }, t("عنوان الإشعار", "Notification title"))
+                GlassField(pushBody, { pushBody = it.take(320) }, t("نص الإشعار", "Notification body"), singleLine = false, minHeight = 64)
+                SmallButton(t("إرسال الإشعار الآن", "Push live now"), prominent = true, enabled = pushTitle.isNotBlank() && pushBody.isNotBlank()) {
+                    val tg = pushTarget.ifBlank { "all" }; val ti = pushTitle.trim(); val bd = pushBody.trim()
+                    s.change(tPush, "$tg · $ti") { r, at ->
+                        s.backend.call("POST", "/admin/community/notify", JSONObject().put("target", tg).put("title", ti).put("body", bd), r, at)
+                        pushTitle = ""; pushBody = ""
+                        t2(s, "تم إرسال الإشعار المباشر ✓", "Notification pushed live ✓")
+                    }
+                }
+            }
+        }
+        item { SectionTitle(t("لافتات البث داخل تطبيق سطور", "In-app broadcast banners"), E3.SpeechBalloon) }
         item {
             LoadView(l) { j ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -169,12 +169,14 @@ async function publicRoutes(core: Core, req: Request, url: URL, p: string): Prom
     const cfg = core.config();
     const maint = cfg.maintenance.on && (cfg.maintenance.until == null || cfg.maintenance.until > core.now());
     if (!cfg.flags.ai || maint) return err(503, "ai_paused", "AI is paused by the owner.");
-    if (!core.env.AI_API_KEY || !core.env.AI_BASE_URL) return err(503, "ai_not_configured");
+    const hasWorkersAi = !!(core.env.AI && typeof core.env.AI.run === "function");
+    const hasOpenAi = !!(core.env.AI_API_KEY && core.env.AI_BASE_URL);
+    if (!hasWorkersAi && !hasOpenAi) return err(503, "ai_not_configured");
     const h = await ih(b.install);
     if (!core.buckets.take("ai:" + h, 5, 6)) return err(429, "rate_limited");
     const sess = await session(core, req);
     const plus = !!(sess && activeMembership(core, sess.user.id));
-    const limit = plus ? cfg.aiQuota.plus : cfg.aiQuota.free;
+    const limit = hasWorkersAi ? Math.max(cfg.aiQuota.plus, 100) : (plus ? cfg.aiQuota.plus : cfg.aiQuota.free);
     const day = dayOf(core.now());
     const used = Number(core.sql.all<{ n: number }>("SELECT n FROM quota WHERE day = ? AND h = ?", day, h)[0]?.n ?? 0);
     if (used >= limit) return json({ ok: false, error: "quota", limit, remaining: 0 }, 429);
@@ -183,10 +185,22 @@ async function publicRoutes(core: Core, req: Request, url: URL, p: string): Prom
     if (!prompt) return err(400, "prompt_required");
     core.sql.run("INSERT INTO quota (day, h, n) VALUES (?, ?, 1) ON CONFLICT(day, h) DO UPDATE SET n = n + 1", day, h);
     core.bump("ai_" + task);
+    if (hasWorkersAi) {
+      const models = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it"];
+      const messages = [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }];
+      for (const m of models) {
+        try {
+          const out: any = await core.env.AI!.run(m, { messages, max_tokens: 900, temperature: 0.35 });
+          const text = String(out?.response ?? out?.choices?.[0]?.message?.content ?? "").trim();
+          if (text) return json({ ok: true, text, model: m, remaining: Math.max(0, limit - used - 1), plus: true });
+        } catch { /* try next fallback model */ }
+      }
+      if (!hasOpenAi) { core.bump("ai_err"); return json({ ok: false, error: "upstream_error" }, 502); }
+    }
     try {
-      const r = await fetch(core.env.AI_BASE_URL.replace(/\/$/, "") + "/chat/completions", {
+      const r = await fetch(core.env.AI_BASE_URL!.replace(/\/$/, "") + "/chat/completions", {
         method: "POST",
-        headers: { authorization: "Bearer " + core.env.AI_API_KEY, "content-type": "application/json", "x-title": "Sutoor" },
+        headers: { authorization: "Bearer " + core.env.AI_API_KEY!, "content-type": "application/json", "x-title": "Sutoor" },
         body: JSON.stringify({ model: core.env.AI_MODEL ?? "openrouter/auto", max_tokens: 900, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
       });
       if (r.status === 429) return json({ ok: false, error: "upstream_quota" }, 503);

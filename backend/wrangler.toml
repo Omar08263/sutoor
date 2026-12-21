@@ -9,6 +9,10 @@ workers_dev = true
 name = "SUTOOR"
 class_name = "SutoorControl"
 
+# v4.0: Native Cloudflare Workers AI binding (zero external API key needed!)
+[ai]
+binding = "AI"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SutoorControl"]

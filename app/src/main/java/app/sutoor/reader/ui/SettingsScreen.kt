@@ -60,12 +60,14 @@ import app.sutoor.reader.v2.SutoorV2Activity
  * Account / Diamond / usage statistics are intentionally absent (no account, no ads, no tracking).
  */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
+fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root", onOpenTour: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val app = ctx.app
     val a by app.prefs.app.collectAsState()
     val r by app.prefs.reader.collectAsState()
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var searchQuery by remember { mutableStateOf("") }
+    var soundEnabled by remember { mutableStateOf(app.sutoor.reader.v2.SutoorSoundEngine.isEnabled(ctx)) }
     val c = Glass.colors
     val density = LocalDensity.current
     var topPad by remember { mutableStateOf(64.dp) }
@@ -83,15 +85,41 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
             when (page) {
                 "root" -> {
                     val commAcc by CommunityStore.account.collectAsState()
-                    GlassSectionTitle("الحساب والمجتمع")
-                    Group {
-                        NavRow(
-                            "حساب سطور ومجتمع القرّاء",
-                            commAcc?.let { "${it.displayName} · ${it.userId}" } ?: "تسجيل الدخول بحساب جوجل أو البريد، الأصدقاء، الغرف، وتبادل الكتب",
-                        ) { ctx.startActivity(CommunityActivity.intent(ctx, 0)) }
-                        NavRow("الإشعارات الذكية واللافتات", "عرض لافتة تذكير ذكية من مكتبة الـ 200 تنبيه سياقي") {
-                            SmartBannersEngine.showRandomMilestone()
-                            android.widget.Toast.makeText(ctx, "نظام الإشعارات واللافتات الذكية نشط ✓", android.widget.Toast.LENGTH_SHORT).show()
+                    val q = searchQuery.trim().lowercase()
+                    fun matches(vararg keys: String): Boolean = q.isEmpty() || keys.any { it.lowercase().contains(q) }
+                    GlassSearchField(searchQuery, { searchQuery = it }, "ابحث في كل إعدادات ومزايا سطور…", Modifier.fillMaxWidth().padding(bottom = 8.dp))
+                    if (matches("جولة", "بداية", "صفقة", "صوت", "مؤثرات", "ثيم", "720", "احتفال", "إنجاز", "مجتمع", "جوجل", "دردشة")) {
+                        GlassSectionTitle("الحساب والمجتمع · سطور v4.0")
+                        Group {
+                            if (matches("مجتمع", "جوجل", "حساب", "دردشة", "أصدقاء", "غرف")) {
+                                NavRow(
+                                    "حساب سطور ومجتمع القرّاء",
+                                    commAcc?.let { "${it.displayName} · ${it.userId}" } ?: "تسجيل الدخول بحساب جوجل أو البريد، الأصدقاء، الغرف، وتبادل الكتب",
+                                ) { ctx.startActivity(CommunityActivity.intent(ctx, 0)) }
+                            }
+                            if (matches("إشعار", "لافتة", "احتفال", "إنجاز", "720")) {
+                                NavRow("الاحتفالات واللافتات الذكية (${app.sutoor.reader.v2.CelebrationsCatalog700.count} سيناريو)", "عرض لافتة إنجاز سياقية عشوائية من مكتبة الـ ${app.sutoor.reader.v2.CelebrationsCatalog700.count} سيناريو") {
+                                    app.sutoor.reader.v2.SutoorSoundEngine.play(ctx, app.sutoor.reader.v2.SoundCue.MILESTONE)
+                                    SmartBannersEngine.showRandomMilestone()
+                                }
+                            }
+                            if (matches("صوت", "مؤثرات", "نغمة", "ترحيب")) {
+                                GlassSwitchRow(
+                                    "المؤثرات الصوتية الهادئة",
+                                    soundEnabled,
+                                    { on ->
+                                        soundEnabled = on
+                                        app.sutoor.reader.v2.SutoorSoundEngine.setEnabled(ctx, on)
+                                        if (on) app.sutoor.reader.v2.SutoorSoundEngine.play(ctx, app.sutoor.reader.v2.SoundCue.WELCOME)
+                                    },
+                                    subtitle = "نغمة ترحيب لطيفة، صوت القفل، وإشعارات الإنجاز (تحترم الوضع الصامت)",
+                                )
+                            }
+                            if (onOpenTour != null && matches("جولة", "بداية", "تحديث", "شرح", "صفقة")) {
+                                NavRow("جولة سطور التفاعلية v4.0 ✨", "استعرض ثيمات صفقة الملكية والخطوط الـ 108 وقفل الروايات والذكاء الاصطناعي") {
+                                    onOpenTour()
+                                }
+                            }
                         }
                     }
                     GlassSectionTitle(stringResource(R.string.st_general))
@@ -200,6 +228,16 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root") {
                     GlassButton(onClick = { app.rescan() }, modifier = Modifier.fillMaxWidth(), prominent = true) { Text(stringResource(R.string.m_start_scan)) }
                 }
                 "theme" -> {
+                    GlassSectionTitle("ثيمات صفقة الملكية الفاخرة (v4.0)")
+                    Group {
+                        listOf(
+                            "safqa_obsidian" to "صفقة الملكي داكن (سبج وذهب)",
+                            "safqa_sand" to "صفقة الرملي فاتح (دافئ فاخر)",
+                            "safqa_pharaonic" to "صفقة فرعوني ملكي",
+                            "safqa_andalusian" to "صفقة زمرد أندلسي",
+                        ).forEach { (k, label) -> RadioRow(label, a.appTheme == k) { setA { it.copy(appTheme = k, dynamicColor = false) } } }
+                    }
+                    GlassSectionTitle("الثيمات الكلاسيكية")
                     Group {
                         listOf("paper" to R.string.theme_paper, "teal" to R.string.theme_teal, "classic" to R.string.theme_classic, "system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
                             .forEach { (k, l) -> RadioRow(stringResource(l), a.appTheme == k) { setA { it.copy(appTheme = k) } } }
@@ -348,7 +386,13 @@ private fun RemovableRow(text: String, onRemove: () -> Unit) {
 @Composable fun scopeLabel(k: String) = stringResource(when (k) { "downloads" -> R.string.scope_downloads; "folders" -> R.string.scope_folders; else -> R.string.scope_everywhere })
 @Composable fun fullscreenLabel(k: String) = stringResource(when (k) { "off" -> R.string.fs_off; "reading_library" -> R.string.fs_reading_library; else -> R.string.fs_reading })
 @Composable fun languageLabel(k: String) = UiLanguages.byTag(k.takeIf { it != "auto" })?.native ?: stringResource(R.string.lang_auto) // [track-c]
-@Composable fun themeLabel(k: String) = stringResource(when (k) { "paper" -> R.string.theme_paper; "classic" -> R.string.theme_classic; "system" -> R.string.theme_system; "light" -> R.string.theme_light; "dark" -> R.string.theme_dark; else -> R.string.theme_teal })
+@Composable fun themeLabel(k: String) = when (k) {
+    "safqa_obsidian" -> "صفقة الملكي داكن"
+    "safqa_sand" -> "صفقة الرملي فاتح"
+    "safqa_pharaonic" -> "صفقة فرعوني ملكي"
+    "safqa_andalusian" -> "صفقة زمرد أندلسي"
+    else -> stringResource(when (k) { "paper" -> R.string.theme_paper; "classic" -> R.string.theme_classic; "system" -> R.string.theme_system; "light" -> R.string.theme_light; "dark" -> R.string.theme_dark; else -> R.string.theme_teal })
+}
 @Composable fun indicatorOptions() = listOf(
     "dot_line" to stringResource(R.string.ind_dot_line), "page" to stringResource(R.string.ind_page),
     "percent" to stringResource(R.string.ind_percent), "none" to stringResource(R.string.ind_none),

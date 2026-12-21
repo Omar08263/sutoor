@@ -47,6 +47,8 @@ class ReaderUiState {
     val hintStep = mutableIntStateOf(-1)
     /** Panels requested from outside the overlay (e.g. "All quotes" from the quote menu): 0 contents, 1 bookmarks, 2 quotes. */
     val openNavTab = mutableIntStateOf(-1)
+    /** v4.0 Novel Reading Screen Lock: hides side chrome & ignores accidental taps/swipes while keeping clean page turning. */
+    val screenLocked = mutableStateOf(false)
 }
 
 /** What the reader chrome can ask the reader to do. Implemented by ReaderActivity (and fakes in tests). */
@@ -103,4 +105,6 @@ interface ReaderHost {
     fun hintsDone()
     /** [track-d] Opens a Track D sheet in the reader: "ai", "listen", "stats". */
     fun trackD(action: String) {}
+    /** v4.0 Toggles distraction-free reading screen lock (default no-op for test fakes). */
+    fun toggleScreenLock() { ui.screenLocked.value = !ui.screenLocked.value }
 }

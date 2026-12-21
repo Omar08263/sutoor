@@ -667,6 +667,7 @@ class ReaderB(
                 "translate" -> host.translate(text)
                 "dictionary" -> host.dictionary(text)
                 "web" -> host.webSearch(text)
+                "ai" -> openPdfSelectionInAi(text)
                 "quote", "note" -> {
                     val color = app.sutoor.reader.reader.Highlights.at(shared.reader.value.quoteColor)
                     val id = repo.addAnnotation(book().id, AnnKind.HIGHLIGHT, sel.locator.toJSON().toString(), text, null, color, sel.locator.title ?: host.ui.chapter.value, sel.locator.locations.totalProgression ?: 0.0)
@@ -755,21 +756,102 @@ class ReaderB(
 
     override fun openReflow() {
         val d = pdf ?: return
-        val scanned = !b.pdfHasText.value
-        b.reflow.value = true; b.reflowPages.value = emptyList()
+        b.reflow.value = true
+        b.reflowPages.value = emptyList()
+        b.reflowLoading.value = true
         val key = bookKey()
         scope.launch {
-            val start = b.pdfPage.intValue
-            val order = (start until d.pageCount) + (0 until start)
-            val acc = ArrayList<ReflowPage>()
-            for (p in order) {
-                if (!b.reflow.value) break
-                val t = withContext(Dispatchers.IO) {
-                    texts[p] ?: db.pageText(key, p) ?: run { pdfUri?.let { u -> runCatching { PdfBox.extract(act, u, pdfPassword, key, p..p) } }; db.pageText(key, p) }
+            try {
+                val start = b.pdfPage.intValue
+                val order = (start until d.pageCount) + (0 until start)
+                val acc = ArrayList<ReflowPage>()
+                for (p in order) {
+                    if (!b.reflow.value) break
+                    val t = withContext(Dispatchers.IO) {
+                        texts[p] ?: db.pageText(key, p) ?: run { pdfUri?.let { u -> runCatching { PdfBox.extract(act, u, pdfPassword, key, p..p) } }; db.pageText(key, p) }
+                    }
+                    if (t != null && t.text.isNotBlank()) {
+                        acc += ReflowPage(p, PdfTextLogic.paragraphs(t), t.source)
+                        b.reflowPages.value = acc.sortedBy { it.page }
+                    }
+                    // After scanning 12 pages without a single character, stop spinning so the user sees the instant OCR CTA
+                    if (acc.isEmpty() && acc.size == 0 && order.indexOf(p) >= 12) break
                 }
-                if (t != null && t.text.isNotBlank()) { acc += ReflowPage(p, PdfTextLogic.paragraphs(t), t.source); b.reflowPages.value = acc.sortedBy { it.page } }
+            } finally {
+                b.reflowLoading.value = false
             }
         }
+    }
+
+    // ------------------------------------------------------------------ v4.0 PDF TTS Read-Aloud & AI selection hook
+    private var pdfTts: android.speech.tts.TextToSpeech? = null
+    private var pdfTtsActive = false
+    private var pdfTtsCb: ((Boolean, Boolean) -> Unit)? = null
+    var onPdfAiSelection: (String) -> Unit = {}
+
+    override fun openFontStudio() {
+        b.sheet.value = false
+        b.fontStudio.value = true
+    }
+
+    override fun openPdfSelectionInAi(text: String) {
+        if (text.isNotBlank()) onPdfAiSelection(text)
+    }
+
+    override fun speakPdfPage(onState: (active: Boolean, playing: Boolean) -> Unit) {
+        pdfTtsCb = onState
+        val page = b.pdfPage.intValue
+        val key = bookKey()
+        scope.launch {
+            val pt = withContext(Dispatchers.IO) {
+                texts[page] ?: db.pageText(key, page) ?: run {
+                    pdfUri?.let { u -> runCatching { PdfBox.extract(act, u, pdfPassword, key, page..page) } }
+                    db.pageText(key, page)
+                }
+            }
+            val rawText = pt?.text?.trim().orEmpty()
+            if (rawText.isBlank()) {
+                Toast.makeText(act, "هذه الصفحة مصوّرة بدون طبقة نص — اضغط OCR في أدوات سطور لاستخراج النص أولاً", Toast.LENGTH_LONG).show()
+                onState(false, false)
+                return@launch
+            }
+            val lines = rawText.lines().map { it.trim() }.filter { it.length > 2 }
+            // Filter tiny 1-line page numbers/headers at extreme top/bottom
+            val body = if (lines.size > 4) {
+                lines.filterIndexed { i, l -> !((i == 0 || i == lines.lastIndex) && l.length <= 16 && l.any(Char::isDigit)) }
+            } else lines
+            val chunks = app.sutoor.reader.reader.TtsText.split(body.joinToString("\n"))
+            if (chunks.isEmpty()) { onState(false, false); return@launch }
+            val startSpeak: (android.speech.tts.TextToSpeech) -> Unit = { e ->
+                val isAr = rawText.any { it in '\u0600'..'\u06FF' }
+                e.language = if (isAr) Locale.forLanguageTag("ar") else Locale.ENGLISH
+                e.setSpeechRate(shared.reader.value.ttsRate)
+                e.setPitch(shared.reader.value.ttsPitch)
+                e.stop()
+                chunks.forEachIndexed { idx, s -> e.speak(s, android.speech.tts.TextToSpeech.QUEUE_ADD, null, "pdf_${page}_$idx") }
+                pdfTtsActive = true
+                onState(true, true)
+                Toast.makeText(act, "بدأت القراءة الصوتية للصفحة ${page + 1} 🔊", Toast.LENGTH_SHORT).show()
+            }
+            pdfTts?.let(startSpeak) ?: run {
+                var engine: android.speech.tts.TextToSpeech? = null
+                engine = android.speech.tts.TextToSpeech(act.applicationContext) { st ->
+                    if (st == android.speech.tts.TextToSpeech.SUCCESS) act.runOnUiThread { engine?.let(startSpeak) }
+                    else act.runOnUiThread { onState(false, false) }
+                }
+                pdfTts = engine
+            }
+        }
+    }
+
+    override fun togglePdfTts() {
+        if (pdfTtsActive) stopPdfTts() else speakPdfPage(pdfTtsCb ?: { _, _ -> })
+    }
+
+    override fun stopPdfTts() {
+        pdfTtsActive = false
+        runCatching { pdfTts?.stop() }
+        pdfTtsCb?.invoke(false, false)
     }
 
     // ------------------------------------------------------------------ ink (#41)

@@ -67,13 +67,30 @@ class RemoteBackend(private val baseUrl: String, private val key: DeviceKey) : B
         j
     }
 
-    suspend fun health(): Boolean = withContext(Dispatchers.IO) {
+    /** Automatic owner-app pairing using hardware Keystore Ed25519 key + owner handshake secret. */
+    suspend fun autoPair(secret: String, label: String): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("secret", secret).put("deviceId", key.deviceId).put("publicKey", key.publicKeyB64).put("label", label).toString()
+        val c = (URL(baseUrl.trimEnd('/') + "/admin/autopair").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 10_000; readTimeout = 20_000
+            setRequestProperty("content-type", "application/json; charset=utf-8")
+        }
+        c.outputStream.use { it.write(body.toByteArray()) }
+        val status = c.responseCode
+        val text = (if (status < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+        val j = runCatching { JSONObject(text) }.getOrElse { JSONObject().put("ok", false) }
+        if (status >= 400 || !j.optBoolean("ok")) throw BackendException(status, j.optString("error", "error"), j.optString("message", "HTTP $status"))
+        j
+    }
+
+    suspend fun healthJson(): JSONObject? = withContext(Dispatchers.IO) {
         runCatching {
             val c = URL(baseUrl.trimEnd('/') + "/health").openConnection() as HttpURLConnection
             c.connectTimeout = 6_000; c.readTimeout = 6_000
-            c.responseCode == 200
-        }.getOrDefault(false)
+            if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().use { it.readText() }) else null
+        }.getOrNull()
     }
+
+    suspend fun health(): Boolean = healthJson()?.optBoolean("ok") == true
 }
 
 /** Stable JSON identical to canonicalJson() in backend/src/crypto.ts (sorted keys, JS-style escaping). */

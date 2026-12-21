@@ -130,6 +130,7 @@ object CelebrationsEngine {
 
     /** Triggered whenever a user completes a book/story or marks it as "Have Read". */
     fun celebrateBookFinished(ctx: Context, bookTitle: String, bookId: Long) {
+        SutoorSoundEngine.play(ctx, SoundCue.MILESTONE)
         val capsule = TimeCapsuleStore.unlockIfPresent(ctx, bookId)
         val wisdom = dailyWisdom(bookId.toInt())
         _active.value = CelebrationEvent(

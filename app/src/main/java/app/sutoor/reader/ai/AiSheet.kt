@@ -78,7 +78,10 @@ fun AiSheetContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Emoji3D(E3.Sparkles, 28.dp)
             Spacer(Modifier.width(10.dp))
-            Text(stringResource(R.string.d_ai), style = Glass.type.title3, color = c.text, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.d_ai), style = Glass.type.title3, color = c.text)
+                Text("Cloudflare Workers AI · Llama 3.3 70B Live", style = Glass.type.caption, color = c.accent)
+            }
             QuotaPill(m.used, m.limit)
         }
         m.selection?.takeIf { it.isNotBlank() }?.let { sel ->
@@ -99,8 +102,13 @@ fun AiSheetContent(
         }
         if (m.task == AiTask.ASK || (m.task == AiTask.WHO && m.selection.isNullOrBlank())) {
             Spacer(Modifier.height(12.dp))
-            GlassSearchField(input, { input = it }, stringResource(if (m.task == AiTask.ASK) R.string.d_ai_ask_hint else R.string.d_ai_who_hint), Modifier.fillMaxWidth(),
-                onSearch = { if (input.isNotBlank()) m.task?.let { onRun(it, input) } })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassSearchField(input, { input = it }, stringResource(if (m.task == AiTask.ASK) R.string.d_ai_ask_hint else R.string.d_ai_who_hint), Modifier.weight(1f),
+                    onSearch = { if (input.isNotBlank()) m.task?.let { onRun(it, input) } })
+                GlassButton(onClick = { if (input.isNotBlank()) m.task?.let { onRun(it, input) } }, prominent = true) {
+                    Text(if (m.task == AiTask.WHO) "ابحث" else "اسأل")
+                }
+            }
             if (m.task == AiTask.ASK) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                 Text(stringResource(R.string.d_ai_spoiler_free), style = Glass.type.footnote, color = c.textSecondary, modifier = Modifier.weight(1f))
                 GlassToggle(m.spoilerFree, onSpoilerFree)

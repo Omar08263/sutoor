@@ -65,8 +65,17 @@ sealed interface Load<out T> { data object Loading : Load<Nothing>; data class O
 fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> T): Load<T> {
     val s = LocalState.current
     var st by remember { mutableStateOf<Load<T>>(Load.Loading) }
-    LaunchedEffect(s.refresh, s.isDemo, s.backendUrl, *keys) {
-        st = runCatching { Load.Ok(block()) }.getOrElse { e -> Load.Err(errText(e)) }
+    LaunchedEffect(s.refresh, s.paired, s.backendUrl, *keys) {
+        st = Load.Loading
+        if (!s.paired) s.ensureLivePaired()
+        st = runCatching { Load.Ok(block()) }.getOrElse { e ->
+            // Auto-recover if server lost device registration (re-pair once transparently)
+            if (e is BackendException && (e.status == 403 || e.status == 401) && s.ensureLivePaired()) {
+                runCatching { Load.Ok(block()) }.getOrElse { e2 -> Load.Err(errText(e2)) }
+            } else {
+                Load.Err(errText(e))
+            }
+        }
     }
     return st
 }
@@ -99,8 +108,7 @@ fun ErrorCard(msg: String) {
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallButton(t("إعادة المحاولة", "Retry")) { s.bump() }
-            if (!s.isDemo) SmallButton(t("الوضع التجريبي", "Demo mode")) { s.forceDemo = true; s.bump() }
+            SmallButton(t("إعادة الاتصال بالخادم الحي", "Reconnect live server"), prominent = true) { s.bump() }
         }
     }
 }

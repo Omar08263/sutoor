@@ -9,8 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,15 +99,25 @@ fun ReaderOverlay(h: ReaderHost, initialPanel: ReaderPanel = ReaderPanel.NONE, i
         val veil = Brightness.veilAlpha(s.brightness)
         if (veil > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = veil)))
 
-        if (ui.ready.value && !ui.controls.value && panel == ReaderPanel.NONE) {
+        if (ui.ready.value && !ui.controls.value && panel == ReaderPanel.NONE && !ui.screenLocked.value) {
             PageFooter(h, pageFg, Modifier.align(Alignment.BottomCenter))
             if (ui.bookmarked.value) Icon(Icons.Filled.Bookmark, stringResource(R.string.bookmark), tint = ReadEra.Link,
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 14.dp).size(30.dp))
         }
 
+        // v4.0 Distraction-Free Novel Reading Screen Lock badge (long-press or double-tap to unlock)
+        if (ui.screenLocked.value) {
+            ScreenLockPill(
+                fg = pageFg,
+                accent = gc.accent,
+                onUnlock = { h.toggleScreenLock() },
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 14.dp),
+            )
+        }
+
         CompositionLocalProvider(LocalGlassColors provides chromeColors) {
             // ---------------------------------------------------------------- top chrome
-            AnimatedVisibility(ui.controls.value && panel != ReaderPanel.SEARCH && panel != ReaderPanel.NAV, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
+            AnimatedVisibility(!ui.screenLocked.value && ui.controls.value && panel != ReaderPanel.SEARCH && panel != ReaderPanel.NAV, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut(),
                 modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { topH = with(density) { it.height.toDp() } }) {
                 Column {
                     ReaderTopBar(h, chromeTint,
@@ -116,7 +129,7 @@ fun ReaderOverlay(h: ReaderHost, initialPanel: ReaderPanel = ReaderPanel.NONE, i
                 }
             }
             // ---------------------------------------------------------------- bottom chrome
-            AnimatedVisibility(ui.controls.value && panel == ReaderPanel.NONE, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            AnimatedVisibility(!ui.screenLocked.value && ui.controls.value && panel == ReaderPanel.NONE, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
                 Column {
                     HistoryChips(h)
                     ReaderBottomBar(h, chromeTint, onGoto = { dialog = "goto" }, onOrientation = { dialog = "orientation" })
@@ -168,6 +181,20 @@ private fun ReaderTopBar(h: ReaderHost, tint: Color, onSearch: () -> Unit, onNav
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlassBarIcon(onClick = { h.close() }, contentDescription = stringResource(R.string.back)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = c.text) }
             Spacer(Modifier.weight(1f))
+            // v4.0 Direct 1-tap Screen Lock, 108+ Fonts & Live Workers AI right in the Reader Top Bar
+            GlassBarIcon(onClick = { h.toggleScreenLock() }, contentDescription = "قفل شاشة القراءة") {
+                Icon(Icons.Outlined.Lock, null, tint = if (ui.screenLocked.value) c.accent else c.text)
+            }
+            (h as? ReaderBHost)?.readerB?.let { rb ->
+                GlassBarIcon(onClick = { rb.openFontStudio() }, contentDescription = "مكتبة الـ 108 خط") {
+                    Icon(Icons.Default.FontDownload, null, tint = c.text)
+                }
+            }
+            if (app.sutoor.reader.stats.TrackD.prefs(androidx.compose.ui.platform.LocalContext.current).aiEnabled) {
+                GlassBarIcon(onClick = { h.trackD("ai") }, contentDescription = stringResource(R.string.d_ai)) {
+                    Icon(Icons.Default.AutoAwesome, null, tint = c.accent)
+                }
+            }
             if (ui.ttsAvailable.value) GlassBarIcon(onClick = { if (ui.ttsActive.value) h.ttsToggle() else h.ttsStart() }, contentDescription = stringResource(R.string.read_aloud)) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = if (ui.ttsActive.value) c.accent else c.text)
             }
@@ -502,6 +529,30 @@ private fun QuoteActionsDialog(h: ReaderHost, q: Annotation, onAllQuotes: () -> 
             act(Icons.Default.FormatQuote, R.string.all_quotes) { dismiss(); onAllQuotes() }
             act(Icons.Outlined.DeleteOutline, R.string.delete) { h.deleteAnnotation(q) }
         }
+    }
+}
+
+/** v4.0 Minimal unobtrusive translucent unlock chip shown only while Novel Screen Lock is engaged. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ScreenLockPill(fg: Color, accent: Color, onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.56f))
+            .border(0.9.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(50))
+            .combinedClickable(
+                onClick = { android.widget.Toast.makeText(ctx, "اضغط مطوّلاً أو نقرتين لفك قفل الشاشة 🔓", android.widget.Toast.LENGTH_SHORT).show() },
+                onLongClick = onUnlock,
+                onDoubleClick = onUnlock,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Default.Lock, "قفل الشاشة", tint = accent, modifier = Modifier.size(14.dp))
+        Text("مقفول · اضغط مطوّلاً للفك", style = Glass.type.caption, color = Color.White.copy(alpha = 0.92f))
     }
 }
 

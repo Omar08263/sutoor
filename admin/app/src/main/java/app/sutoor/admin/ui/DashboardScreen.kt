@@ -21,23 +21,15 @@ import app.sutoor.admin.ui.glass.GlassCard
 import app.sutoor.admin.ui.glass.GlassProgress
 import org.json.JSONObject
 
-/** Health board: DAU/WAU, Plus, quota, alerts, installs by version, formats opened / failing, AI use. */
+/**
+ * Real Live Cloudflare Telemetry Dashboard (ZERO demo numbers, ZERO fake Plus/Agent clutter).
+ * Every metric is read live from `https://sutoor-control.sutoor.workers.dev/admin/dashboard`.
+ */
 @Composable
 fun DashboardScreen(onOpenTab: (Int) -> Unit) {
     val s = LocalState.current
     val load = rememberLoad { s.backend.call("GET", "/admin/dashboard") }
     ScreenList {
-        item {
-            if (s.isDemo) GlassCard(Modifier.fillMaxWidth(), tint = Glass.colors.accent2.copy(alpha = 0.18f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Emoji3D(E3.Package, 30.dp); Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t("وضع تجريبي بدون خادم", "Offline demo mode"), style = Glass.type.headline)
-                        Text(t("كل الأرقام هنا نموذجية. اربط خادم سطور من الإعدادات لتتحكم بالتطبيق الحقيقي.", "All numbers here are samples. Pair the Sutoor backend in Settings to control the real app."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
-                    }
-                }
-            }
-        }
         item {
             LoadView(load) { d -> DashboardBody(d, onOpenTab) }
         }
@@ -46,75 +38,81 @@ fun DashboardScreen(onOpenTab: (Int) -> Unit) {
 
 @Composable
 private fun DashboardBody(d: JSONObject, onOpenTab: (Int) -> Unit) {
+    val aiReady = d.optBoolean("workersAiReady", true)
+    val aiModel = d.optString("aiModel", "@cf/meta/llama-3.3-70b-instruct-fp8-fast").substringAfterLast('/')
+    val openReports = d.optInt("openReports", 0)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassCard(Modifier.fillMaxWidth(), tint = Glass.colors.accent.copy(alpha = 0.14f)) {
+        GlassCard(Modifier.fillMaxWidth(), tint = Glass.colors.accent.copy(alpha = 0.16f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Emoji3D(E3.Sparkles, 28.dp); Spacer(Modifier.width(10.dp))
+                Emoji3D(E3.HighVoltage, 30.dp); Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(t("متزامن مع سطور v2.1.0", "Synced with Sutoor v2.1.0"), style = Glass.type.headline)
-                    Text(t("المجتمع والرقابة التلقائية · 60+ صيغة · Google + E2E · V2-1 RBAC", "Community & Auto-Moderation · 60+ formats · Google + E2E · V2-1 RBAC"), style = Glass.type.caption, color = Glass.colors.textSecondary)
-                }
-                Pill("v2.1.0", Glass.colors.accent)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(t("نشطون اليوم", "Daily active"), d.optInt("dau").toString(), E3.Sun, Modifier.weight(1f))
-            StatTile(t("نشطون هذا الأسبوع", "Weekly active"), d.optInt("wau").toString(), E3.Calendar, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(t("أعضاء بلس", "Plus members"), d.optInt("plusCount").toString(), E3.Crown, Modifier.weight(1f))
-            StatTile(t("مسودات الوكلاء", "Agent drafts"), d.optInt("pendingDrafts").toString(), E3.CrystalBall, Modifier.weight(1f).let { it }, sub = if (d.optInt("pendingDrafts") > 0) t("بانتظار موافقتك", "awaiting you") else null)
-        }
-        val alerts = d.optJSONArray("alerts").objects()
-        Panel(t("التنبيهات", "Alerts"), E3.Warning) {
-            if (alerts.isEmpty()) Text(t("لا توجد تنبيهات. كل شيء هادئ.", "No alerts. All calm."), style = Glass.type.callout, color = Glass.colors.textSecondary)
-            alerts.forEach { a ->
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill(if (a.optString("kind") == "quota") t("حصة", "quota") else t("ارتفاع أخطاء", "error spike"), Color(0xFFE5484D))
-                    Spacer(Modifier.width(8.dp))
+                    Text(t("خادم سطور الحي متصل الآن", "Sutoor Live Server Online"), style = Glass.type.headline)
                     Text(
-                        if (a.optString("kind") == "quota") t("طلبات اليوم ${a.optInt("today")} من ${a.optInt("limit")}", "Requests today ${a.optInt("today")} of ${a.optInt("limit")}")
-                        else "${a.optString("key")}: ${a.optInt("today")} " + t("اليوم مقابل متوسط", "today vs avg") + " %.1f".format(a.optDouble("avg7")),
-                        style = Glass.type.subhead, modifier = Modifier.weight(1f),
+                        t("Cloudflare Workers + SQLite DO · الذكاء الاصطناعي: ", "Cloudflare Workers + SQLite DO · Workers AI: ") +
+                            if (aiReady) aiModel else t("غير مفعّل", "off"),
+                        style = Glass.type.caption, color = Glass.colors.textSecondary,
                     )
                 }
+                Pill("v4.0 LIVE", Color(0xFF2ECC71))
             }
-            if (alerts.isNotEmpty()) Row(Modifier.padding(top = 6.dp)) { SmallButton(t("اطلب من وكيل الصحة اقتراحًا", "Ask the Health agent")) { onOpenTab(4) } }
         }
-        Panel(t("حصة الخطة المجانية", "Free-plan quota"), E3.HighVoltage) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(t("متصلون بالمجتمع الآن", "Online readers now"), d.optInt("onlineReaders").toString(), E3.Sun, Modifier.weight(1f))
+            StatTile(t("أعضاء المجتمع المسجلون", "Registered members"), d.optInt("communityMembers").toString(), E3.SmilingFace, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(t("نشطون اليوم (DAU)", "Daily active"), d.optInt("dau").toString(), E3.Calendar, Modifier.weight(1f))
+            StatTile(t("نشطون هذا الأسبوع", "Weekly active"), d.optInt("wau").toString(), E3.BarChart, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(t("بلاغات الرقابة المفتوحة", "Open safety reports"), openReports.toString(), E3.Warning, Modifier.weight(1f), sub = if (openReports > 0) t("تحتاج مراجعتك", "needs review") else t("لا توجد مخالفات", "all clean"))
+            StatTile(t("كتب متبادلة وغرف حية", "Shared books / rooms"), "${d.optInt("sharedBooks")} / ${d.optInt("roomsCount", 4)}", E3.Books, Modifier.weight(1f))
+        }
+
+        // Quick Real Action Shortcuts
+        Panel(t("اختصارات التحكم الحقيقي الفوري", "Real live control shortcuts"), E3.Gear) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton(t("الصيانة والميزات", "Flags & Maint"), prominent = true) { onOpenTab(1) }
+                SmallButton(t("المجتمع والرقابة", "Community")) { onOpenTab(2) }
+                SmallButton(t("إرسال إشعار", "Push alert")) { onOpenTab(3) }
+            }
+        }
+
+        Panel(t("حصة الخادم المجاني اليوم", "Cloudflare free-tier quota"), E3.Cloud) {
             val req = d.optInt("requestsToday")
-            Text(t("طلبات اليوم: $req من 100,000", "Requests today: $req of 100,000"), style = Glass.type.subhead)
+            Text(t("الطلبات اليوم: $req من 100,000", "Requests today: $req of 100,000"), style = Glass.type.subhead)
             Spacer(Modifier.height(6.dp))
-            GlassProgress(req / 100_000f, Modifier.fillMaxWidth(), height = 8.dp)
+            GlassProgress((req / 100_000f).coerceIn(0f, 1f), Modifier.fillMaxWidth(), height = 8.dp)
             Spacer(Modifier.height(6.dp))
-            KeyValue(t("وضع الصيانة", "Maintenance"), if (d.optBoolean("maintenance")) t("مُفعّل", "ON") else t("متوقف", "off"))
-            KeyValue(t("أخطاء المزامنة اليوم", "Sync errors today"), d.optInt("syncErrors").toString())
-            KeyValue(t("الحسابات المسجّلة", "Signed-in accounts"), d.optInt("users").toString())
+            KeyValue(t("وضع الصيانة في سطور", "Maintenance mode"), if (d.optBoolean("maintenance")) t("مُفعّل حالياً", "ACTIVE") else t("متوقف (يعمل طبيعي)", "OFF (Normal)"))
+            KeyValue(t("محرك الذكاء الاصطناعي", "Workers AI engine"), if (aiReady) t("يعمل مجاناً ✓", "Active ✓") else t("معطّل", "Off"))
+            KeyValue(t("أخطاء الفتح اليوم", "Open failures today"), d.optInt("crashesToday").toString())
         }
+
         val byV = d.optJSONArray("byVersion").objects()
-        Panel(t("التثبيتات حسب الإصدار (اليوم)", "Installs by version (today)"), E3.MobilePhone) {
-            val max = byV.maxOfOrNull { it.optInt("n") } ?: 1
-            if (byV.isEmpty()) Text("—", color = Glass.colors.textSecondary)
-            byV.forEach { Bar("v" + it.optInt("vc"), it.optInt("n"), max) }
+        if (byV.isNotEmpty()) {
+            Panel(t("التثبيتات حسب الإصدار اليوم", "Installs by version today"), E3.MobilePhone) {
+                val max = byV.maxOfOrNull { it.optInt("n") } ?: 1
+                byV.forEach { Bar("v" + it.optInt("vc"), it.optInt("n"), max) }
+            }
         }
-        MapBars(t("الصيغ المفتوحة", "Formats opened"), E3.Books, d.optJSONObject("opens"), Glass.colors.accent)
-        MapBars(t("فشل الفتح حسب الصيغة", "Open failures by format"), E3.CrossMark, d.optJSONObject("failures"), Color(0xFFE5484D))
-        MapBars(t("استخدام الذكاء الاصطناعي", "AI usage"), E3.Sparkles, d.optJSONObject("ai"), Glass.colors.accent2)
+        MapBars(t("استخدام الذكاء الاصطناعي اليوم", "Live AI usage today"), E3.Sparkles, d.optJSONObject("ai"), Glass.colors.accent)
+        MapBars(t("الصيغ المفتوحة اليوم", "Formats opened today"), E3.Books, d.optJSONObject("opens"), Glass.colors.accent2)
         d.optJSONObject("auditHead")?.let { h ->
-            Panel(t("رأس سجل التدقيق", "Audit chain head"), E3.Ledger) {
+            Panel(t("سلسلة سجل التدقيق (SHA-256)", "Audit chain head"), E3.Ledger) {
                 KeyValue("#", h.optInt("seq").toString())
                 Text(h.optString("hash").take(32) + "…", style = Glass.type.caption, color = Glass.colors.textSecondary)
             }
         }
-        Text(t("آخر تحديث ", "Updated ") + fmtTime(d.optLong("ts")), style = Glass.type.caption, color = Glass.colors.textTertiary, modifier = Modifier.padding(4.dp))
+        Text(t("آخر تحديث مباشر: ", "Live updated: ") + fmtTime(d.optLong("ts")), style = Glass.type.caption, color = Glass.colors.textTertiary, modifier = Modifier.padding(4.dp))
     }
 }
 
 @Composable
 private fun MapBars(title: String, emoji: E3, m: JSONObject?, color: Color) {
     val entries = m?.keys()?.asSequence()?.map { it to m.optInt(it) }?.sortedByDescending { it.second }?.toList().orEmpty()
+    if (entries.isEmpty()) return
     Panel(title, emoji) {
-        if (entries.isEmpty()) Text("—", color = Glass.colors.textSecondary)
         val max = entries.maxOfOrNull { it.second } ?: 1
         entries.forEach { (k, v) -> Bar(k.uppercase(), v, max, color) }
     }

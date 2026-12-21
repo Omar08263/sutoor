@@ -192,8 +192,14 @@ object SmartBannersEngine {
     }
 
     fun showRandomMilestone(seed: Int = (System.currentTimeMillis() / 1000L).toInt()) {
-        val (t, s) = catalog200[kotlin.math.abs(seed) % catalog200.size]
-        show(t, s, "tip")
+        val scenarios = app.sutoor.reader.v2.CelebrationsCatalog700.all
+        if (scenarios.isNotEmpty()) {
+            val sc = scenarios[kotlin.math.abs(seed) % scenarios.size]
+            show(sc.title, sc.subtitle, sc.category)
+        } else {
+            val (t, s) = catalog200[kotlin.math.abs(seed) % catalog200.size]
+            show(t, s, "tip")
+        }
     }
 
     fun dismiss() {

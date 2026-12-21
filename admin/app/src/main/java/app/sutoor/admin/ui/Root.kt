@@ -75,50 +75,53 @@ fun ScreenList(content: LazyListScope.() -> Unit) {
 @Composable
 private fun Shell(startTab: Int, startPage: String?) {
     val s = LocalState.current
-    var tab by remember { mutableIntStateOf(startTab) }
-    // null = a tab; "settings"; "tools" (hub); "tools/<id>" (one tool)
+    var tab by remember { mutableIntStateOf(startTab.coerceIn(0, 4)) }
+    // null = a tab; "settings"
     var page by remember { mutableStateOf(startPage) }
     val settings = page != null
-    val titles = listOf(t("الرئيسية", "Home"), t("التحكم", "Control"), t("المستخدمون", "Users"), t("الرسائل", "Messages"), t("الوكلاء", "Agents"), t("السجل", "Audit"))
+    val titles = listOf(t("الرئيسية", "Home"), t("التحكم", "Control"), t("المجتمع", "Community"), t("الإشعارات", "Alerts"), t("السجل", "Audit"))
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             val pg = page
             if (pg == "settings") SettingsScreen(onClose = { page = null })
-            else if (pg != null && pg.startsWith("tools")) ToolsHost(pg.removePrefix("tools").removePrefix("/").ifEmpty { null }, onOpen = { page = if (it == null) "tools" else "tools/$it" })
             else when (tab) {
-                0 -> DashboardScreen(onOpenTab = { tab = it })
+                0 -> DashboardScreen(onOpenTab = { tab = it.coerceIn(0, 4) })
                 1 -> ControlScreen()
-                2 -> UsersScreen()
+                2 -> CommunityLiveScreen()
                 3 -> BroadcastsScreen()
-                4 -> AgentsScreen()
                 else -> AuditScreen()
             }
         }
         GlassTopBar(
             title = {
                 Column {
-                    Text(when { page == "settings" -> t("الإعدادات والأمان", "Settings & security"); page != null -> toolTitle(page!!.removePrefix("tools").removePrefix("/")); else -> titles[tab] }, style = Glass.type.title3, maxLines = 1)
+                    Text(if (page == "settings") t("الإعدادات والثيمات والأمان", "Settings, themes & security") else titles[tab], style = Glass.type.title3, maxLines = 1)
                     Text(
-                        if (s.isDemo) t("وضع تجريبي · بيانات نموذجية", "Demo mode · sample data") else t("متصل · ", "Live · ") + s.backendUrl.removePrefix("https://"),
-                        style = Glass.type.caption, color = if (s.isDemo) Glass.colors.accent2 else Glass.colors.textSecondary, maxLines = 1,
+                        when {
+                            s.pairingBusy -> t("جارٍ التوثيق مع الخادم الحي…", "Connecting to live server…")
+                            s.paired -> t("متصل مباشر · ", "Live · ") + s.backendUrl.removePrefix("https://")
+                            else -> t("خادم سطور الحي · ", "Sutoor Live · ") + s.backendUrl.removePrefix("https://")
+                        },
+                        style = Glass.type.caption, color = if (s.paired) Color(0xFF2ECC71) else Glass.colors.accent, maxLines = 1,
                     )
                 }
             },
             navigation = {
-                val pg = page
-                if (pg != null && pg.startsWith("tools/")) GlassBarIcon(onClick = { page = "tools" }, contentDescription = t("رجوع", "Back")) { Text(if (LocalAr.current) "→" else "←", style = Glass.type.title2) }
-                else Box(Modifier.padding(start = 6.dp)) { Emoji3D(if (s.isDemo) E3.Package else E3.HighVoltage, 30.dp) }
+                Box(Modifier.padding(start = 6.dp)) { Emoji3D(E3.HighVoltage, 30.dp) }
             },
             actions = {
+                GlassBarIcon(onClick = { s.bump() }, contentDescription = t("تحديث", "Refresh")) { Text("↻", style = Glass.type.title2) }
                 GlassBarIcon(onClick = { s.lock() }, contentDescription = t("قفل", "Lock")) { Emoji3D(E3.Locked, 24.dp) }
-                GlassBarIcon(onClick = { page = if (page?.startsWith("tools") == true) null else "tools" }, contentDescription = t("الأدوات", "Tools")) { Emoji3D(if (page?.startsWith("tools") == true) E3.CrossMark else E3.Package, 24.dp) }
                 GlassBarIcon(onClick = { page = if (page == "settings") null else "settings" }, contentDescription = t("الإعدادات", "Settings")) { Emoji3D(if (page == "settings") E3.CrossMark else E3.Gear, 24.dp) }
             },
         )
         GlassTabBar(
             items = listOf(
-                GlassTabItem(titles[0], E3.BarChart), GlassTabItem(titles[1], E3.HighVoltage), GlassTabItem(titles[2], E3.SmilingFace),
-                GlassTabItem(titles[3], E3.Bell), GlassTabItem(titles[4], E3.CrystalBall), GlassTabItem(titles[5], E3.Ledger),
+                GlassTabItem(titles[0], E3.BarChart),
+                GlassTabItem(titles[1], E3.HighVoltage),
+                GlassTabItem(titles[2], E3.SmilingFace),
+                GlassTabItem(titles[3], E3.Bell),
+                GlassTabItem(titles[4], E3.Ledger),
             ),
             selected = if (settings) -1 else tab,
             onSelect = { tab = it; page = null },
@@ -161,7 +164,7 @@ private fun PendingChangeDialog() {
             if (p.summary.isNotBlank()) Text(p.summary, style = Glass.type.callout, color = Glass.colors.textSecondary)
             if (p.needsReason) GlassField(reason, { reason = it }, t("السبب (يُحفظ في السجل، إلزامي)", "Reason (saved in the audit log, required)"), singleLine = false, minHeight = 64)
             Text(
-                if (s.isDemo) t("وضع تجريبي: يتغيّر النموذج المحلي فقط.", "Demo mode: only the local sample changes.") else t("سيُطبَّق على المستخدمين الحقيقيين ويُسجَّل ويمكن التراجع عنه.", "Applies to real users, is audited and can be rolled back."),
+                t("سيُطبَّق فوراً على خادم سطور الحي ويُسجَّل ويمكن التراجع عنه من السجل.", "Applies live to the real Sutoor Cloudflare server, audited & rollbackable."),
                 style = Glass.type.caption, color = Glass.colors.accent2, modifier = Modifier.padding(top = 6.dp),
             )
             error?.let { Text(it, style = Glass.type.footnote, color = Color(0xFFE5484D), modifier = Modifier.padding(top = 6.dp)) }

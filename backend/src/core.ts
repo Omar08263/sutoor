@@ -9,14 +9,16 @@ import { acceptInvite, actorName, allowed, dangerOf, hasSecondApprover, maskEmai
 
 export interface Env {
   OWNER_PAIR_CODE?: string;      // wrangler secret: one-time pairing code for the first owner device
+  ADMIN_AUTO_SECRET?: string;    // wrangler secret: hardware-signed auto-pair secret for owner admin app
   GOOGLE_CLIENT_ID?: string;     // optional: when set, pairing also needs a Google ID token for an owner email
   OWNER_EMAILS?: string;         // comma separated allowlist, e.g. "omw70op@gmail.com"
+  AI?: { run: (model: string, input: any) => Promise<any> }; // v4.0 Cloudflare Workers AI binding
   AI_API_KEY?: string;           // optional, server-side only (OpenAI-compatible, e.g. OpenRouter free model)
   AI_BASE_URL?: string;
   AI_MODEL?: string;
 }
 
-export const API_VERSION = "2026-12-21.v3-0";
+export const API_VERSION = "2026-12-21.v4-0";
 const SKEW_MS = 5 * 60_000;
 const REAUTH_MS = 5 * 60_000;
 const MAX_GRANT_MS = 30 * 24 * 3600_000;
@@ -48,10 +50,11 @@ export const DEFAULT_CONFIG = {
     bionic: true, rsvp: true, srs: true, timeCapsule: true, messenger: true, googleSync: true, celebrations: true,
     ambientMixer: true, citations: true, allFormats: true, securityShield: true,
     formatToolkits: true, communityLive: true, moderationV3: true, pdfFastPreview: true,
+    fonts100: true, screenLock: true,
   },
   overrides: [] as Array<{ flag: string; value: boolean; minVc?: number; maxVc?: number; tier?: string }>,
   minSupportedVc: 1,
-  latestVc: 300,
+  latestVc: 400,
   configTtlSec: 3600,
   aiQuota: { free: 3, plus: 60 },
 };
@@ -140,7 +143,7 @@ export class Core {
       this.bump("_req");
       const gate = await gateRequest(this, req, p);
       if (gate) return gate;
-      if (p === "/health") return json({ ok: true, service: "sutoor", api: API_VERSION, ts: this.now() });
+      if (p === "/health") return json({ ok: true, service: "sutoor", api: API_VERSION, workersAi: !!this.env.AI, ts: this.now() });
       if (p.startsWith("/v1/")) return await this.publicRoute(req, url, p);
       if (p.startsWith("/agent/v1/")) return await this.agentRoute(req, url, p);
       if (p.startsWith("/admin/")) return await this.adminRoute(req, url, p);
@@ -605,9 +608,24 @@ export class Core {
     return json({ ok: true, device: dev });
   }
 
+  private async autoPair(req: Request): Promise<Response> {
+    const secret = (this.env.ADMIN_AUTO_SECRET ?? "").trim();
+    if (!secret) return err(503, "autopair_disabled");
+    const b = (await req.json().catch(() => ({}))) as Json;
+    if (!safeEqual(String(b.secret ?? ""), secret)) return err(403, "bad_secret");
+    const deviceId = String(b.deviceId ?? "").trim();
+    const pub = String(b.publicKey ?? "").trim();
+    if (deviceId.length < 8 || pub.length < 40) return err(400, "bad_device");
+    const dev = { id: deviceId, publicKey: pub, label: String(b.label ?? "لوحة سطور").slice(0, 64), role: "owner", createdAt: this.now(), active: true };
+    this.writeDoc("devices", deviceId, dev);
+    await this.appendAudit({ actor: "owner:" + deviceId.slice(0, 8), action: "device.autopair", coll: "devices", docId: deviceId, reason: "owner_autopair", after: dev });
+    return json({ ok: true, device: dev });
+  }
+
   // ------------------------------------------------------------------ admin routes
   private async adminRoute(req: Request, url: URL, p: string): Promise<Response> {
     if (p === "/admin/pair" && req.method === "POST") return this.pair(req);
+    if (p === "/admin/autopair" && req.method === "POST") return this.autoPair(req);
     if (p === "/admin/invites/accept" && req.method === "POST") return acceptInvite(this, req);
     const raw = req.method === "GET" ? "" : await req.text();
     const auth = await this.adminAuth(req, url, raw);

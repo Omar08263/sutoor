@@ -76,6 +76,9 @@ var rules='.sutoor-quran{font-family:"Amiri Quran","Amiri","Scheherazade New",se
  ':lang(ar),:lang(fa),:lang(ur),:lang(ckb),:lang(he),:lang(iw){-webkit-hyphens:none!important;hyphens:none!important}';
 if(o.fonts)rules+=':lang(ur){font-family:"Noto Nastaliq Urdu",serif;line-height:2.2}:lang(he),:lang(iw){font-family:"Noto Serif Hebrew","Noto Sans Hebrew",serif}'+
  ':lang(hi){font-family:"Noto Serif Devanagari","Noto Sans Devanagari",serif;line-height:1.7}:lang(ja),:lang(zh){line-height:1.7}';
+// v4.0 Dark-mode WCAG contrast guard: prevents publisher hardcoded dark inline text colors from vanishing on dark pages
+var bgC=getComputedStyle(D.body).backgroundColor||'';var mBg=bgC.match(/(\d+),\s*(\d+),\s*(\d+)/);
+if(mBg&&((+mBg[1]*299+ +mBg[2]*587+ +mBg[3]*114)/1000)<85){rules+='body *:not(img):not(svg){background-color:transparent!important}p,span,div,li,blockquote,td,th,h1,h2,h3,h4,h5,h6{color:inherit!important}a{color:#E6BA56!important}';}
 css.textContent=rules;
 // blocks: Quran detection + bidi + poetry
 var blocks=D.body.querySelectorAll('p,li,blockquote,h1,h2,h3,h4,h5,h6,dd,dt,td,th,div');

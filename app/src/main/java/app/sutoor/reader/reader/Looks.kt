@@ -27,6 +27,8 @@ object ReaderThemes {
         ReaderTheme("slate", "رمادي", "Slate", 0xFF263238, 0xFFCFD8DC, true),
         ReaderTheme("dim", "خافت", "Dim", 0xFF121212, 0xFFD7D7D7, true),
         ReaderTheme("amoled", "أسود تام", "AMOLED", 0xFF000000, 0xFFBDBDBD, true),
+        ReaderTheme("safqa_gold", "صفقة ليلي ذهبي", "Safqa Obsidian Gold", 0xFF0A0907, 0xFFF5EFE3, true),
+        ReaderTheme("safqa_sand", "صفقة رملي دافئ", "Safqa Royal Sand", 0xFFF3EEE4, 0xFF1A140B, false),
     )
     val readEra = all.filter { it.readEra }
     fun byId(id: String) = all.firstOrNull { it.id == id } ?: all.first { it.id == "sepia" }

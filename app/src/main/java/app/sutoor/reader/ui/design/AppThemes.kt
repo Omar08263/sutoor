@@ -133,10 +133,22 @@ object AppThemes {
             mesh = listOf(c(0xFFE0D2B8), c(0xFFDCD0EA), c(0xFFEBDFCA))),
     )
 
+    /** Sutoor v4.0 — Safqa Luxury Design System (inspired by safqaeg.pages.dev, WCAG-AA verified). */
+    val safqaV4: List<AppThemeSpec> = listOf(
+        AppThemeSpec("safqa_obsidian", 45, "صفقة الملكي داكن", "Safqa Obsidian Gold", c(0xFF0A0907), c(0xFF16120B), c(0xFF120E08), c(0xFFE6BA56), Tier.FREE,
+            mesh = listOf(c(0xFF1B1508), c(0xFF2B200B), c(0xFF0A0907))),
+        AppThemeSpec("safqa_sand", 46, "صفقة الرملي فاتح", "Safqa Royal Sand", c(0xFFF3EEE4), c(0xFFFFFFFF), c(0xFFFAF6EE), c(0xFFB36B00), Tier.FREE,
+            mesh = listOf(c(0xFFE9DEC9), c(0xFFF7EFE0), c(0xFFE6D5B8))),
+        AppThemeSpec("safqa_pharaonic", 47, "صفقة فرعوني ملكي", "Safqa Pharaonic Navy", c(0xFF0B1C3A), c(0xFF13294E), c(0xFF0F2344), c(0xFFE6BA56), Tier.FREE,
+            mesh = listOf(c(0xFF163261), c(0xFF33280E), c(0xFF0A1933))),
+        AppThemeSpec("safqa_andalusian", 48, "صفقة زمرد أندلسي", "Safqa Andalusian Emerald", c(0xFF0E2A28), c(0xFF153B38), c(0xFF113230), c(0xFFE6BA56), Tier.FREE,
+            mesh = listOf(c(0xFF194B46), c(0xFF3A2D0E), c(0xFF0C2422))),
+    )
+
     val free get() = all.filter { it.tier == Tier.FREE }
     val plus get() = all.filter { it.tier == Tier.PLUS }
 
-    private val index: Map<String, AppThemeSpec> by lazy { (all + luxuryV2 + signatureV3 + seasonal + celebration + kids).associateBy { it.id } }
+    private val index: Map<String, AppThemeSpec> by lazy { (all + luxuryV2 + signatureV3 + safqaV4 + seasonal + celebration + kids).associateBy { it.id } }
 
     fun byIdOrNull(id: String): AppThemeSpec? = index[id]
     fun byId(id: String): AppThemeSpec = index[id] ?: all.first()

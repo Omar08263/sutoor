@@ -76,7 +76,39 @@ class TrackDReader(
     private val arabicUi = activity.resources.configuration.locales[0].language == "ar"
     private val recorder = SessionRecorder(book.id, lang, fixed)
     private val text = if (fixed) null else BookText(pub, { ui.totalPositions.intValue }, { href -> ui.toc.value.firstOrNull { it.second.url().toString().substringBefore('#') == href }?.second?.title })
-    private val engine = AiEngine(activity, text, arabicUi)
+    private val engine = AiEngine(
+        context = activity,
+        text = text,
+        arabicUi = arabicUi,
+        bookTitle = book.title,
+        bookAuthor = book.author,
+        extraUnitsProvider = if (!fixed) null else {
+            {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bdb = app.sutoor.reader.reader.b.BDb.get(activity)
+                    val total = ui.totalPositions.intValue.coerceAtLeast(1)
+                    val cur = (ui.position.intValue - 1).coerceAtLeast(0)
+                    val from = (cur - 4).coerceAtLeast(0)
+                    val to = (cur + 3).coerceAtMost(total - 1)
+                    val uri = runCatching { android.net.Uri.parse(book.uri) }.getOrNull()
+                    val pw = runCatching { app.sutoor.reader.reader.b.PdfPasswords.get(activity, book.key) }.getOrNull()
+                    if (uri != null) {
+                        runCatching { app.sutoor.reader.reader.pdf.PdfBox.extract(activity, uri, pw, book.key, from..to) }
+                    }
+                    (from..to).mapNotNull { p ->
+                        val pt = bdb.pageText(book.key, p)?.text?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        app.sutoor.reader.ai.TextUnit(
+                            text = pt,
+                            progression = (p + 1).toDouble() / total.toDouble(),
+                            position = p + 1,
+                            href = "page=${p + 1}",
+                            chapter = ui.chapter.value.ifBlank { null },
+                        )
+                    }
+                }
+            }
+        },
+    )
 
     enum class Sheet { NONE, AI, LISTEN, STATS }
     private val sheet = mutableStateOf(Sheet.NONE)

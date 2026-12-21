@@ -103,6 +103,7 @@ fun ReaderBLayer(h: ReaderHost) {
     b.cameraText.value?.let { CameraQuoteDialog(rb, it) }
     b.password.value?.let { PasswordDialog(it) }
     if (b.sheet.value) ToolsSheet(rb, h)
+    if (b.fontStudio.value) app.sutoor.reader.reader.fonts.FontStudioSheet(rb, h) { b.fontStudio.value = false }
 }
 
 // ==================================================================================================== comfort
@@ -178,6 +179,7 @@ private fun PdfSelectionBar(rb: ReaderBActions, text: String) {
         Column(Modifier.glass(RoundedCornerShape(GlassTokens.radiusM), tint = c.tintStrong, elevation = 14.dp).padding(8.dp)) {
             Text("«$text»", style = Glass.type.footnote, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BChip(true, { rb.copyPdfSelection("ai") }, "✨ ذكاء سطور")
                 listOf(
                     "copy" to R.string.copy, "quote" to R.string.quote, "note" to R.string.note, "translate" to R.string.translate,
                     "dictionary" to R.string.dictionary, "web" to R.string.web_search, "share" to R.string.share,
@@ -296,11 +298,15 @@ private fun Thumb(rb: ReaderBActions, page: Int, current: Boolean) {
 private fun ReflowScreen(rb: ReaderBActions, h: ReaderHost) {
     val b = rb.b
     val rs by h.settings.collectAsState()
+    val bs by rb.bSettings.collectAsState()
     val t = ReaderThemes.byId(rs.themeId)
     val fg = Color(t.fg); val bg = Color(t.bg)
     var size by remember { mutableFloatStateOf((18 * rs.fontSize).toFloat()) }
-    // read aloud the reflowed text (system TTS; the full TTS player lives in the EPUB reader)
+    // read aloud the reflowed text + apply ANY of the 108+ user/bundled fonts directly to PDF Reflow!
     val ctx = LocalContext.current
+    val activeFont = remember(bs.userFont, rs.fontId) {
+        app.sutoor.reader.reader.fonts.SutoorFontLibrary.resolveComposeFont(ctx, bs.userFont, rs.fontId)
+    }
     var speaking by remember { mutableStateOf(false) }
     val tts = remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
     DisposableEffect(Unit) { onDispose { tts.value?.stop(); tts.value?.shutdown() } }
@@ -324,14 +330,38 @@ private fun ReflowScreen(rb: ReaderBActions, h: ReaderHost) {
         Column(Modifier.fillMaxSize().background(bg).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassBarIcon(onClick = { b.reflow.value = false }, contentDescription = stringResource(R.string.back)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = fg) }
-                Text(stringResource(R.string.b_mobile_view), style = Glass.type.headline, color = fg, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.b_mobile_view), style = Glass.type.headline, color = fg, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                GlassBarIcon(onClick = { rb.openFontStudio() }, contentDescription = "مكتبة الـ 108 خط") {
+                    Icon(Icons.Default.FontDownload, null, tint = fg)
+                }
                 GlassBarIcon(onClick = { if (speaking) { tts.value?.stop(); speaking = false } else speak() }, contentDescription = stringResource(R.string.read_aloud)) {
                     Icon(if (speaking) Icons.Default.Stop else Icons.Default.RecordVoiceOver, null, tint = fg)
                 }
                 GlassBarIcon(onClick = { size = (size - 1f).coerceAtLeast(12f) }, contentDescription = "A−") { Text("A−", color = fg, fontWeight = FontWeight.Bold) }
                 GlassBarIcon(onClick = { size = (size + 1f).coerceAtMost(40f) }, contentDescription = "A+") { Text("A+", color = fg, fontWeight = FontWeight.Bold) }
             }
-            if (b.reflowPages.value.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = fg) }
+            if (b.reflowPages.value.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
+                    if (b.reflowLoading.value) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator(color = fg)
+                            Text("جارٍ استخراج النص وتنسيقه بالخط المختار…", style = Glass.type.footnote, color = fg.copy(alpha = 0.78f))
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.DocumentScanner, null, tint = fg.copy(alpha = 0.85f), modifier = Modifier.size(44.dp))
+                            Text("هذا الملف مصوّر ولا يحتوي طبقة نص مدمجة", style = Glass.type.headline, color = fg, textAlign = TextAlign.Center)
+                            Text("شغّل التعرّف الضوئي OCR الآن لاستخراج النص وقراءته بأي من خطوط سطور الـ 108!", style = Glass.type.footnote, color = fg.copy(alpha = 0.72f), textAlign = TextAlign.Center)
+                            GlassButton(onClick = {
+                                val cur = b.pdfPage.intValue
+                                val end = (cur + 4).coerceAtMost((b.pdfPages.intValue - 1).coerceAtLeast(cur))
+                                b.reflow.value = false
+                                rb.pdfOcr(cur..end)
+                            }, prominent = true) { Text("تشغيل OCR لـ 5 صفحات الآن ✨") }
+                        }
+                    }
+                }
+            }
             LazyColumn(contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)) {
                 b.reflowPages.value.forEach { pg ->
                     item(key = "h${pg.page}") {
@@ -342,7 +372,7 @@ private fun ReflowScreen(rb: ReaderBActions, h: ReaderHost) {
                         }
                     }
                     items(pg.paragraphs) { para ->
-                        Text(para, color = fg, fontSize = size.sp, lineHeight = (size * rs.lineHeight.toFloat()).sp, fontFamily = FontFamily.Serif,
+                        Text(para, color = fg, fontSize = size.sp, lineHeight = (size * rs.lineHeight.toFloat()).sp, fontFamily = activeFont,
                             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Start)
                     }
                 }

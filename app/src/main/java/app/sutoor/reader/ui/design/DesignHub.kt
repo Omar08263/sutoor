@@ -173,6 +173,8 @@ fun ThemesPage(onCustom: () -> Unit) {
         prefs.setApp(app.copy(appTheme = spec.id, dynamicColor = spec.kind == ThemeKind.DYNAMIC))
         SutoorHaptics.perform(ctx, HapticEvent.TOGGLE)
     }
+    GlassSectionTitle(if (LocalContext.current.resources.configuration.locales[0].language == "ar") "ثيمات صفقة الملكية الفاخرة (v4.0)" else "Safqa Luxury Collection (v4.0)")
+    SwatchGrid(AppThemes.safqaV4, app.appTheme) { pick(it) }
     GlassSectionTitle(stringResource(R.string.e_section_free))
     SwatchGrid(AppThemes.free, app.appTheme) { pick(it) }
     GlassSectionTitle(stringResource(R.string.e_section_plus))

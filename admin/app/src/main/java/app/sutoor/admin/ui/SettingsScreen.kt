@@ -71,30 +71,38 @@ fun SettingsScreen(onClose: () -> Unit) {
             }
         }
         item {
-            Panel(t("الخادم", "Backend"), E3.Cloud) {
-                Text(t("اتركه فارغًا للعمل في الوضع التجريبي بدون خادم.", "Leave empty to use the offline demo mode."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
+            Panel(t("خادم سطور السحابي الحي", "Sutoor Live Cloudflare Server"), E3.Cloud) {
+                Text(t("لوحة سطور متصلة تلقائياً بخادم Cloudflare الحي الخاص بك (بدون وضع تجريبي).", "Sutoor Panel connects directly to your live Cloudflare Worker (zero demo mode)."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
                 GlassField(url, { url = it.trim() }, "https://sutoor-control.sutoor.workers.dev")
-                if (url.isEmpty()) SmallButton(t("استخدم خادم سطور الرسمي", "Use official Sutoor backend")) { url = "https://sutoor-control.sutoor.workers.dev" }
-                GlassField(code, { code = it.trim() }, t("رمز الربط لمرة واحدة (من الخادم)", "One-time pairing code (from the backend)"), password = false)
+                GlassField(code, { code = it.trim() }, t("رمز ربط احتياطي (اختياري — التوثيق التلقائي مفعّل)", "Backup pair code (optional — auto-pair is active)"), password = false)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    SmallButton(t("فحص", "Test"), enabled = !busy) {
-                        if (!url.startsWith("https://")) { status = needHttps; return@SmallButton }
-                        busy = true
-                        scope.launch { s.setUrl(url); status = if (s.remote?.health() == true) reachable else unreachable; busy = false }
-                    }
-                    SmallButton(t("ربط هذا الجهاز", "Pair this device"), prominent = true, enabled = !busy && code.length >= 8) {
+                    SmallButton(t("فحص الخادم وAI", "Test live & AI"), enabled = !busy) {
                         if (!url.startsWith("https://")) { status = needHttps; return@SmallButton }
                         busy = true
                         scope.launch {
-                            s.setUrl(url)
-                            status = runCatching { s.remote!!.pair(code, android.os.Build.MODEL ?: "owner"); s.markPaired(); s.bump(); pairedOk }.getOrElse { errText(it) }
-                            code = ""; busy = false
+                            val h = s.remote.healthJson()
+                            status = if (h?.optBoolean("ok") == true) {
+                                "الخادم حي ✓ · API ${h.optString("api")} · AI: ${if (h.optBoolean("workersAi")) "يعمل ✓" else "معطّل"}"
+                            } else unreachable
+                            busy = false
                         }
                     }
-                    if (s.backendUrl.isNotEmpty()) SmallButton(t("الوضع التجريبي", "Demo mode")) { s.setUrl(""); url = ""; s.bump() }
+                    SmallButton(t("إعادة التوثيق التلقائي", "Auto-pair live"), prominent = true, enabled = !busy) {
+                        busy = true
+                        scope.launch {
+                            if (url.startsWith("https://") && url != s.backendUrl) s.setUrl(url)
+                            val ok = if (code.length >= 8) {
+                                runCatching { s.remote.pair(code, android.os.Build.MODEL ?: "owner"); s.markPaired(); true }.getOrDefault(false)
+                            } else {
+                                s.ensureLivePaired()
+                            }
+                            status = if (ok) pairedOk else (s.liveError ?: unreachable)
+                            code = ""; s.bump(); busy = false
+                        }
+                    }
                 }
                 status?.let { Text(it, style = Glass.type.footnote, color = Glass.colors.accent2, modifier = Modifier.padding(top = 6.dp)) }
-                KeyValue(t("الحالة", "Mode"), if (s.isDemo) t("تجريبي", "Demo") else t("متصل وموثّق", "Live, paired"))
+                KeyValue(t("الحالة", "Status"), if (s.paired) t("متصل وموثّق بالخادم الحي ✓", "Live & verified ✓") else t("بانتظار التوثيق التلقائي", "Connecting…"))
             }
         }
         item {
