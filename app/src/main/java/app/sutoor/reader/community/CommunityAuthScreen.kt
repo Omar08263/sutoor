@@ -378,10 +378,10 @@ fun CommunityAuthScreen(
             onDismiss = { charterDialog = false },
             title = "ميثاق مجتمع سطور الآمن (إجباري)",
             confirm = {
-                GlassTextAction("أوافق وألتزم بالكامل") {
+                GlassTextAction("أوافق وألتزم بالكامل", {
                     charterAccepted = true
                     charterDialog = false
-                }
+                })
             },
             dismiss = { GlassTextAction("إغلاق", { charterDialog = false }, c.textSecondary) },
         ) {
@@ -402,7 +402,7 @@ fun CommunityAuthScreen(
             onDismiss = { googleManualDialog = false },
             title = "المتابعة بحساب Google",
             confirm = {
-                GlassTextAction("متابعة") {
+                GlassTextAction("متابعة", {
                     busy = true
                     googleManualDialog = false
                     scope.launch {
@@ -411,7 +411,7 @@ fun CommunityAuthScreen(
                         if (res.isSuccess) onAuthenticated()
                         else errorMsg = res.exceptionOrNull()?.message
                     }
-                }
+                })
             },
             dismiss = { GlassTextAction("إلغاء", { googleManualDialog = false }, c.textSecondary) },
         ) {

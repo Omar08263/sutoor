@@ -522,13 +522,13 @@ private fun DiscussionRoomsTab(onOpenRoom: (String) -> Unit) {
             onDismiss = { createOpen = false },
             title = "إنشاء غرفة نقاش جديدة",
             confirm = {
-                GlassTextAction("إنشاء") {
+                GlassTextAction("إنشاء", {
                     if (rName.isNotBlank()) {
                         val res = CommunityStore.createRoom(ctx, rName, rTopic.ifBlank { "نقاش مفتوح للقرّاء" })
                         if (res.isSuccess) createOpen = false
                         else Toast.makeText(ctx, res.exceptionOrNull()?.message ?: "محتوى مخالف", Toast.LENGTH_LONG).show()
                     }
-                }
+                })
             },
             dismiss = { GlassTextAction("إلغاء", { createOpen = false }, c.textSecondary) },
         ) {
@@ -747,10 +747,10 @@ private fun ProfileTab(account: ReaderAccount, onPickImage: ((Uri) -> Unit) -> U
                     Text("${account.userId} · ${account.privilege}", style = Glass.type.footnote, color = c.accent)
                     Text(account.email, style = Glass.type.caption, color = c.textSecondary)
                 }
-                GlassTextAction("نسخ ID") {
+                GlassTextAction("نسخ ID", {
                     TextActions.copy(ctx, account.userId)
                     Toast.makeText(ctx, "تم نسخ معرّفك: ${account.userId}", Toast.LENGTH_SHORT).show()
-                }
+                })
             }
             OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("الاسم المعروض") }, shape = RoundedCornerShape(12.dp))
             OutlinedTextField(bio, { bio = it.take(200) }, Modifier.fillMaxWidth(), maxLines = 3, label = { Text("النبذة الشخصية") }, shape = RoundedCornerShape(12.dp))
