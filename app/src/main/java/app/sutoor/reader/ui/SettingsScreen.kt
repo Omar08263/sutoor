@@ -53,6 +53,9 @@ import app.sutoor.reader.ui.glass.*
 import app.sutoor.reader.community.CommunityActivity
 import app.sutoor.reader.community.CommunityStore
 import app.sutoor.reader.community.SmartBannersEngine
+import app.sutoor.reader.v2.CelebrationsCatalog700
+import app.sutoor.reader.v2.SoundCue
+import app.sutoor.reader.v2.SutoorSoundEngine
 import app.sutoor.reader.v2.SutoorV2Activity
 
 /**
@@ -67,7 +70,7 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root", onOpenTour:
     val r by app.prefs.reader.collectAsState()
     var page by rememberSaveable { mutableStateOf(initialPage) }
     var searchQuery by remember { mutableStateOf("") }
-    var soundEnabled by remember { mutableStateOf(app.sutoor.reader.v2.SutoorSoundEngine.isEnabled(ctx)) }
+    var soundEnabled by remember { mutableStateOf(SutoorSoundEngine.isEnabled(ctx)) }
     val c = Glass.colors
     val density = LocalDensity.current
     var topPad by remember { mutableStateOf(64.dp) }
@@ -98,8 +101,8 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root", onOpenTour:
                                 ) { ctx.startActivity(CommunityActivity.intent(ctx, 0)) }
                             }
                             if (matches("إشعار", "لافتة", "احتفال", "إنجاز", "720")) {
-                                NavRow("الاحتفالات واللافتات الذكية (${app.sutoor.reader.v2.CelebrationsCatalog700.count} سيناريو)", "عرض لافتة إنجاز سياقية عشوائية من مكتبة الـ ${app.sutoor.reader.v2.CelebrationsCatalog700.count} سيناريو") {
-                                    app.sutoor.reader.v2.SutoorSoundEngine.play(ctx, app.sutoor.reader.v2.SoundCue.MILESTONE)
+                                NavRow("الاحتفالات واللافتات الذكية (${CelebrationsCatalog700.count} سيناريو)", "عرض لافتة إنجاز سياقية عشوائية من مكتبة الـ ${CelebrationsCatalog700.count} سيناريو") {
+                                    SutoorSoundEngine.play(ctx, SoundCue.MILESTONE)
                                     SmartBannersEngine.showRandomMilestone()
                                 }
                             }
@@ -109,8 +112,8 @@ fun SettingsScreen(onBack: () -> Unit, initialPage: String = "root", onOpenTour:
                                     soundEnabled,
                                     { on ->
                                         soundEnabled = on
-                                        app.sutoor.reader.v2.SutoorSoundEngine.setEnabled(ctx, on)
-                                        if (on) app.sutoor.reader.v2.SutoorSoundEngine.play(ctx, app.sutoor.reader.v2.SoundCue.WELCOME)
+                                        SutoorSoundEngine.setEnabled(ctx, on)
+                                        if (on) SutoorSoundEngine.play(ctx, SoundCue.WELCOME)
                                     },
                                     subtitle = "نغمة ترحيب لطيفة، صوت القفل، وإشعارات الإنجاز (تحترم الوضع الصامت)",
                                 )

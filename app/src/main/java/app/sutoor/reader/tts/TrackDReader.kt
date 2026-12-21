@@ -32,6 +32,10 @@ import app.sutoor.reader.ai.AiSheetModel
 import app.sutoor.reader.ai.AiTask
 import app.sutoor.reader.ai.BookText
 import app.sutoor.reader.ai.Outline
+import app.sutoor.reader.ai.TextUnit
+import app.sutoor.reader.reader.b.BDb
+import app.sutoor.reader.reader.b.PdfPasswords
+import app.sutoor.reader.reader.pdf.PdfBox
 import app.sutoor.reader.data.AnnKind
 import app.sutoor.reader.data.Book
 import app.sutoor.reader.plus.TrackDModes
@@ -85,19 +89,19 @@ class TrackDReader(
         extraUnitsProvider = if (!fixed) null else {
             {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val bdb = app.sutoor.reader.reader.b.BDb.get(activity)
+                    val bdb = BDb.get(activity)
                     val total = ui.totalPositions.intValue.coerceAtLeast(1)
                     val cur = (ui.position.intValue - 1).coerceAtLeast(0)
                     val from = (cur - 4).coerceAtLeast(0)
                     val to = (cur + 3).coerceAtMost(total - 1)
                     val uri = runCatching { android.net.Uri.parse(book.uri) }.getOrNull()
-                    val pw = runCatching { app.sutoor.reader.reader.b.PdfPasswords.get(activity, book.key) }.getOrNull()
+                    val pw = runCatching { PdfPasswords.get(activity, book.key) }.getOrNull()
                     if (uri != null) {
-                        runCatching { app.sutoor.reader.reader.pdf.PdfBox.extract(activity, uri, pw, book.key, from..to) }
+                        runCatching { PdfBox.extract(activity, uri, pw, book.key, from..to) }
                     }
                     (from..to).mapNotNull { p ->
                         val pt = bdb.pageText(book.key, p)?.text?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        app.sutoor.reader.ai.TextUnit(
+                        TextUnit(
                             text = pt,
                             progression = (p + 1).toDouble() / total.toDouble(),
                             position = p + 1,

@@ -39,6 +39,7 @@ import app.sutoor.reader.ui.glass.GlassTextAction
 import app.sutoor.reader.ui.glass.Glass
 import app.sutoor.reader.community.CommunityStore
 import app.sutoor.reader.community.SmartBannerHost
+import app.sutoor.reader.convert.WebArticleClipper
 import app.sutoor.reader.v2.SecurityShield
 import kotlinx.coroutines.launch
 
@@ -187,12 +188,12 @@ class MainActivity : AppCompatActivity() {
         if (TrackAGate.handleIntent(this, i)) return // [track-a] #122 share, #130 kids
         // v4.0 Offline Web Article Clipper: share any web URL from Chrome/browser → clean offline EPUB in Sutoor Library!
         if (i?.action == Intent.ACTION_SEND && i.type == "text/plain") {
-            val sharedUrl = app.sutoor.reader.convert.WebArticleClipper.extractUrl(i.getStringExtra(Intent.EXTRA_TEXT))
+            val sharedUrl = WebArticleClipper.extractUrl(i.getStringExtra(Intent.EXTRA_TEXT))
             if (sharedUrl != null) {
                 i.action = null
                 Toast.makeText(this, "جارٍ حفظ المقال للقراءة بدون إنترنت…", Toast.LENGTH_SHORT).show()
                 lifecycleScope.launch {
-                    app.sutoor.reader.convert.WebArticleClipper.clipToEpub(this@MainActivity, sharedUrl)
+                    WebArticleClipper.clipToEpub(this@MainActivity, sharedUrl)
                         .onSuccess { file -> importAndOpen(Uri.fromFile(file)) }
                         .onFailure { Toast.makeText(this@MainActivity, "تعذر حفظ المقال: ${it.message ?: ""}", Toast.LENGTH_LONG).show() }
                 }

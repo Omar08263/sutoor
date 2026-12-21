@@ -87,7 +87,7 @@ fun CommunityLiveScreen() {
 
                     SectionTitle(t("الأعضاء المسجلون (${members.size})", "Registered readers (${members.size})"), E3.SmilingFace)
                     if (members.isEmpty()) {
-                        Panel(t("لا يوجد أعضاء مسجلون بعد", "No members yet"), E3.Info) {
+                        Panel(t("لا يوجد أعضاء مسجلون بعد", "No members yet"), E3.Bell) {
                             Text(t("بمجرد تسجيل الدخول في «مجتمع سطور» من تطبيق سطور سيظهر الأعضاء الحقيقيون هنا فوراً.", "Once readers sign in inside Sutoor Community, real members appear here instantly."), style = Glass.type.footnote, color = Glass.colors.textSecondary)
                         }
                     } else {

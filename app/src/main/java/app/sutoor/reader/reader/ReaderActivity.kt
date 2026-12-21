@@ -58,6 +58,8 @@ import app.sutoor.reader.reader.b.ReaderB
 import app.sutoor.reader.reader.b.ReaderBActions
 import app.sutoor.reader.reader.b.ReaderBHost
 import app.sutoor.reader.reader.pdf.SutoorPdfFragment
+import app.sutoor.reader.v2.SoundCue
+import app.sutoor.reader.v2.SutoorSoundEngine
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.HyperlinkNavigator
 import org.readium.r2.navigator.Decoration
@@ -496,7 +498,7 @@ class ReaderActivity : AppCompatActivity(), ReaderHost, ReaderBHost, ReaderGHost
         val next = !ui.screenLocked.value
         ui.screenLocked.value = next
         setControls(false)
-        app.sutoor.reader.v2.SutoorSoundEngine.play(this, app.sutoor.reader.v2.SoundCue.LOCK)
+        SutoorSoundEngine.play(this, SoundCue.LOCK)
         Toast.makeText(
             this,
             if (next) "تم قفل شاشة القراءة للرواية 🔒 — اضغط مطوّلاً على الرمز لفك القفل"
