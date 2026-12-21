@@ -66,63 +66,102 @@ fun AboutDocScreen(bookId: Long, onBack: () -> Unit, onRead: (Book) -> Unit, act
     BackHandler(onBack = onBack)
 
     GlassBackdrop {
-        LazyColumn(Modifier.fillMaxSize().glassSource(), contentPadding = PaddingValues(top = topPad + 12.dp, bottom = 40.dp, start = 16.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Cover(b, Modifier.fillMaxWidth(0.6f).aspectRatio(0.68f)) }
-            }
-            item { Text(b.title, style = Glass.type.title1.copy(fontWeight = FontWeight.Normal, fontSize = 24.sp), color = c.text) }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    @Composable fun icon(i: ImageVector, on: Boolean, d: Int, f: () -> Unit) =
-                        GlassBarIcon(onClick = f, contentDescription = stringResource(d)) { Icon(i, null, tint = if (on) c.accent else c.text.copy(alpha = 0.7f)) }
-                    icon(if (b.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, b.favorite, R.string.sec_favorites) { app.repo.setFlag(b.id, "favorite", !b.favorite) }
-                    icon(Icons.Outlined.Schedule, b.toRead, R.string.sec_to_read) { app.repo.setFlag(b.id, "to_read", !b.toRead) }
-                    icon(Icons.Default.DoneAll, b.haveRead, R.string.sec_have_read) { app.repo.setFlag(b.id, "have_read", !b.haveRead) }
-                    icon(Icons.Outlined.CollectionsBookmark, cols.isNotEmpty(), R.string.sec_collections) { colDialog = true }
-                    icon(Icons.Default.Share, false, R.string.share_file) { actions.shareFiles(listOf(b)) }
-                    if (b.inTrash) icon(Icons.Default.RestoreFromTrash, false, R.string.restore) { app.repo.restore(listOf(b.id)) }
-                    else icon(Icons.Outlined.DeleteOutline, false, R.string.move_to_trash) { app.repo.trash(listOf(b.id)); onBack() }
-                    icon(Icons.Outlined.Edit, false, R.string.edit) { edit = true }
+        BoxWithConstraints(Modifier.fillMaxSize().glassSource()) {
+            val wide = maxWidth >= 600.dp
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = topPad + 12.dp, bottom = 40.dp, start = 16.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (wide) {
+                    // Exact ReadEra Tablet Landscape 2-column layout (Cover on Start/Right in RTL, Title + Icons + Progress + Path + Review beside it)
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+                            Cover(b, Modifier.width(220.dp).aspectRatio(0.68f))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(b.title, style = Glass.type.title1.copy(fontWeight = FontWeight.Normal, fontSize = 26.sp), color = c.text)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    @Composable fun icon(i: ImageVector, on: Boolean, d: Int, f: () -> Unit) =
+                                        GlassBarIcon(onClick = f, contentDescription = stringResource(d)) { Icon(i, null, tint = if (on) c.accent else c.text.copy(alpha = 0.72f)) }
+                                    icon(if (b.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, b.favorite, R.string.sec_favorites) { app.repo.setFlag(b.id, "favorite", !b.favorite) }
+                                    icon(Icons.Outlined.Schedule, b.toRead, R.string.sec_to_read) { app.repo.setFlag(b.id, "to_read", !b.toRead) }
+                                    icon(Icons.Default.DoneAll, b.haveRead, R.string.sec_have_read) { app.repo.setFlag(b.id, "have_read", !b.haveRead) }
+                                    icon(Icons.Outlined.CollectionsBookmark, cols.isNotEmpty(), R.string.sec_collections) { colDialog = true }
+                                    icon(Icons.Default.Share, false, R.string.share_file) { actions.shareFiles(listOf(b)) }
+                                    if (b.inTrash) icon(Icons.Default.RestoreFromTrash, false, R.string.restore) { app.repo.restore(listOf(b.id)) }
+                                    else icon(Icons.Outlined.DeleteOutline, false, R.string.move_to_trash) { app.repo.trash(listOf(b.id)); onBack() }
+                                    icon(Icons.Outlined.Edit, false, R.string.edit) { edit = true }
+                                }
+                                val read = if (b.lastReadAt > 0) stringResource(R.string.last_read_value, (b.progression * 100).toInt(), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.lastReadAt)))
+                                else stringResource(R.string.not_read_yet)
+                                Field(read, stringResource(R.string.current_bookmark))
+                                Field("${b.format.label}, ${LibraryModel.humanSize(b.size)}", b.path, maxLines = 2)
+                                GlassCard(Modifier.fillMaxWidth(), onClick = { review = true }, elevation = 2.dp, padding = PaddingValues(14.dp)) {
+                                    if (b.rating > 0) Text(ratingLabel(b.rating) + "  " + "★".repeat(b.rating) + "☆".repeat(5 - b.rating), color = c.accent, style = Glass.type.body)
+                                    Text(b.review?.takeIf { it.isNotBlank() } ?: stringResource(R.string.add_review), style = Glass.type.subhead, color = c.textSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Cover(b, Modifier.fillMaxWidth(0.6f).aspectRatio(0.68f)) }
+                    }
+                    item { Text(b.title, style = Glass.type.title1.copy(fontWeight = FontWeight.Normal, fontSize = 24.sp), color = c.text) }
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            @Composable fun icon(i: ImageVector, on: Boolean, d: Int, f: () -> Unit) =
+                                GlassBarIcon(onClick = f, contentDescription = stringResource(d)) { Icon(i, null, tint = if (on) c.accent else c.text.copy(alpha = 0.7f)) }
+                            icon(if (b.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder, b.favorite, R.string.sec_favorites) { app.repo.setFlag(b.id, "favorite", !b.favorite) }
+                            icon(Icons.Outlined.Schedule, b.toRead, R.string.sec_to_read) { app.repo.setFlag(b.id, "to_read", !b.toRead) }
+                            icon(Icons.Default.DoneAll, b.haveRead, R.string.sec_have_read) { app.repo.setFlag(b.id, "have_read", !b.haveRead) }
+                            icon(Icons.Outlined.CollectionsBookmark, cols.isNotEmpty(), R.string.sec_collections) { colDialog = true }
+                            icon(Icons.Default.Share, false, R.string.share_file) { actions.shareFiles(listOf(b)) }
+                            if (b.inTrash) icon(Icons.Default.RestoreFromTrash, false, R.string.restore) { app.repo.restore(listOf(b.id)) }
+                            else icon(Icons.Outlined.DeleteOutline, false, R.string.move_to_trash) { app.repo.trash(listOf(b.id)); onBack() }
+                            icon(Icons.Outlined.Edit, false, R.string.edit) { edit = true }
+                        }
+                    }
                 }
-            }
-            item { HorizontalDivider(color = c.separator) }
-            item { Field(b.author?.takeIf { it.isNotBlank() } ?: stringResource(R.string.unknown_author), stringResource(R.string.author)) }
-            if (cols.isNotEmpty()) item { Field(cols.joinToString("، "), stringResource(R.string.collections_label)) }
-            b.series?.takeIf { it.isNotBlank() }?.let { s -> item { Field(if (b.seriesNo > 0) "$s #${b.seriesNo}" else s, stringResource(R.string.series_label)) } }
-            b.genre?.takeIf { it.isNotBlank() }?.let { g -> item { Field(g, stringResource(R.string.genre)) } }
-            b.annotation?.takeIf { it.isNotBlank() }?.let { a -> item { Field(android.text.Html.fromHtml(a, 0).toString().trim(), stringResource(R.string.annotation), maxLines = 12) } }
-            item { Field(languageName(b.language ?: LibraryModel.guessLanguage(b.title)), stringResource(R.string.doc_language)) }
-            item { BookLanguageSection(b.key, b.language) } // [track-c] per-book direction, diacritics, detected language
-            item {
-                val read = if (b.lastReadAt > 0) stringResource(R.string.last_read_value, (b.progression * 100).toInt(), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.lastReadAt)))
-                else stringResource(R.string.not_read_yet)
-                Field(read, stringResource(R.string.current_bookmark))
-            }
-            item { Field("${b.format.label}, ${LibraryModel.humanSize(b.size)}", stringResource(R.string.format_size)) }
-            item { Field(b.key, stringResource(R.string.file_identifier)) }
-            item { Field(b.path, stringResource(R.string.file_path), maxLines = 4) }
-            item { BookStatsCard(remember(changes, bookId) { TrackDStats.bookStats(ctx, bookId, b.progression, TrackD.prefs(ctx).totalPositions(bookId)) }) } // [track-d] #114
-            if (b.modifiedAt > 0) item { Field(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.modifiedAt)), stringResource(R.string.modified_time)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth(), onClick = { review = true }, elevation = 2.dp, padding = PaddingValues(14.dp)) {
-                    Text(stringResource(R.string.my_review), style = Glass.type.headline, color = c.text)
-                    if (b.rating > 0) Text(ratingLabel(b.rating) + "  " + "★".repeat(b.rating) + "☆".repeat(5 - b.rating), color = c.accent, style = Glass.type.body)
-                    Text(b.review?.takeIf { it.isNotBlank() } ?: stringResource(R.string.add_review), style = Glass.type.subhead, color = c.textSecondary, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                item { HorizontalDivider(color = c.separator) }
+                item { Field(b.author?.takeIf { it.isNotBlank() } ?: stringResource(R.string.unknown_author), stringResource(R.string.author)) }
+                if (cols.isNotEmpty()) item { Field(cols.joinToString("، "), stringResource(R.string.collections_label)) }
+                b.series?.takeIf { it.isNotBlank() }?.let { s -> item { Field(if (b.seriesNo > 0) "$s #${b.seriesNo}" else s, stringResource(R.string.series_label)) } }
+                b.genre?.takeIf { it.isNotBlank() }?.let { g -> item { Field(g, stringResource(R.string.genre)) } }
+                b.annotation?.takeIf { it.isNotBlank() }?.let { a -> item { Field(android.text.Html.fromHtml(a, 0).toString().trim(), stringResource(R.string.annotation), maxLines = 12) } }
+                item { Field(languageName(b.language ?: LibraryModel.guessLanguage(b.title)), stringResource(R.string.doc_language)) }
+                item { BookLanguageSection(b.key, b.language) } // [track-c] per-book direction, diacritics, detected language
+                if (!wide) {
+                    item {
+                        val read = if (b.lastReadAt > 0) stringResource(R.string.last_read_value, (b.progression * 100).toInt(), DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.lastReadAt)))
+                        else stringResource(R.string.not_read_yet)
+                        Field(read, stringResource(R.string.current_bookmark))
+                    }
+                    item { Field("${b.format.label}, ${LibraryModel.humanSize(b.size)}", stringResource(R.string.format_size)) }
+                    item { Field(b.path, stringResource(R.string.file_path), maxLines = 4) }
                 }
-            }
-            val bms = anns.filter { it.kind == AnnKind.BOOKMARK }
-            val quotes = anns.filter { it.kind != AnnKind.BOOKMARK }
-            if (bms.isNotEmpty()) {
-                item { GlassSectionTitle(stringResource(R.string.bookmarks) + " (${bms.size})") }
-                bms.forEachIndexed { i, a -> item(key = "b${a.id}") { SheetRow(Icons.Default.Bookmark, (a.note ?: stringResource(R.string.bookmark_n, i + 1)) + " · ${(a.progression * 100).toInt()}%") { actions.openAnnotation(a) } } }
-            }
-            if (quotes.isNotEmpty()) {
-                item { GlassSectionTitle(stringResource(R.string.quotes) + " (${quotes.size})") }
-                quotes.forEach { a ->
-                    item(key = "q${a.id}") {
-                        QuoteCard(a, null, onClick = { actions.openAnnotation(a) },
-                            onShare = { TextActions.share(ctx, TextActions.quoteText(a.text.orEmpty(), b.title, b.author, a.note)) },
-                            onCopy = { TextActions.copy(ctx, a.text.orEmpty()) }, onDelete = { app.repo.deleteAnnotation(a.id) })
+                item { Field(b.key, stringResource(R.string.file_identifier)) }
+                item { BookStatsCard(remember(changes, bookId) { TrackDStats.bookStats(ctx, bookId, b.progression, TrackD.prefs(ctx).totalPositions(bookId)) }) } // [track-d] #114
+                if (b.modifiedAt > 0) item { Field(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(b.modifiedAt)), stringResource(R.string.modified_time)) }
+                if (!wide) {
+                    item {
+                        GlassCard(Modifier.fillMaxWidth(), onClick = { review = true }, elevation = 2.dp, padding = PaddingValues(14.dp)) {
+                            Text(stringResource(R.string.my_review), style = Glass.type.headline, color = c.text)
+                            if (b.rating > 0) Text(ratingLabel(b.rating) + "  " + "★".repeat(b.rating) + "☆".repeat(5 - b.rating), color = c.accent, style = Glass.type.body)
+                            Text(b.review?.takeIf { it.isNotBlank() } ?: stringResource(R.string.add_review), style = Glass.type.subhead, color = c.textSecondary, maxLines = 6, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                val bms = anns.filter { it.kind == AnnKind.BOOKMARK }
+                val quotes = anns.filter { it.kind != AnnKind.BOOKMARK }
+                if (bms.isNotEmpty()) {
+                    item { GlassSectionTitle(stringResource(R.string.bookmarks) + " (${bms.size})") }
+                    bms.forEachIndexed { i, a -> item(key = "b${a.id}") { SheetRow(Icons.Default.Bookmark, (a.note ?: stringResource(R.string.bookmark_n, i + 1)) + " · ${(a.progression * 100).toInt()}%") { actions.openAnnotation(a) } } }
+                }
+                if (quotes.isNotEmpty()) {
+                    item { GlassSectionTitle(stringResource(R.string.quotes) + " (${quotes.size})") }
+                    quotes.forEach { a ->
+                        item(key = "q${a.id}") {
+                            QuoteCard(a, null, onClick = { actions.openAnnotation(a) },
+                                onShare = { TextActions.share(ctx, TextActions.quoteText(a.text.orEmpty(), b.title, b.author, a.note)) },
+                                onCopy = { TextActions.copy(ctx, a.text.orEmpty()) }, onDelete = { app.repo.deleteAnnotation(a.id) })
+                        }
                     }
                 }
             }

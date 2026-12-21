@@ -17,8 +17,8 @@ android {
         applicationId = "app.sutoor.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 401 // 4.0.1 — Crisp PDF Day Mode, ReadEra Pan Lock, Google Neural TTS & Clean Native UI
-        versionName = "4.0.1"
+        versionCode = 402 // 4.0.2 — Exact ReadEra 2-column AboutDoc, Google Neural TTS, Crisp PDF Day & Pan Lock
+        versionName = "4.0.2"
         vectorDrawables.useSupportLibrary = true
     }
     signingConfigs {
